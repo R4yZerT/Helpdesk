@@ -1,6 +1,6 @@
 begin;
 
-select plan(47);
+select plan(51);
 
 create temporary table workflow_fixture (
   requester_id uuid not null,
@@ -40,20 +40,20 @@ from workflow_fixture;
 set local role authenticated;
 
 with inserted as (
-  insert into public.tickets (usuario_id, mesa_id, categoria_id, asunto, descripcion, prioridad)
-  select requester_id, mesa_id, categoria_id, 'Integration ticket one',
+  select ticket.id from workflow_fixture f
+  cross join lateral public.create_ticket_once(
+    gen_random_uuid(), f.categoria_id, f.mesa_id, 'Integration ticket one',
     'Integration test description for automatic assignment', 'critica'
-  from workflow_fixture
-  returning id
+  ) ticket
 )
 update workflow_fixture set ticket_a = inserted.id from inserted;
 
 with inserted as (
-  insert into public.tickets (usuario_id, mesa_id, categoria_id, asunto, descripcion, prioridad)
-  select requester_id, mesa_id, categoria_id, 'Integration ticket two',
+  select ticket.id from workflow_fixture f
+  cross join lateral public.create_ticket_once(
+    gen_random_uuid(), f.categoria_id, f.mesa_id, 'Integration ticket two',
     'Integration test description for workload balancing', 'critica'
-  from workflow_fixture
-  returning id
+  ) ticket
 )
 update workflow_fixture set ticket_b = inserted.id from inserted;
 
@@ -77,6 +77,17 @@ select isnt(
 select set_config('request.jwt.claim.sub', requester_id::text, true)
 from workflow_fixture;
 set local role authenticated;
+select throws_ok(
+  format(
+    'insert into public.tickets (usuario_id, mesa_id, categoria_id, asunto, descripcion, prioridad) values (%L, %s, %s, %L, %L, %L)',
+    requester_id, mesa_id, categoria_id, 'Alta directa rechazada',
+    'La creación normal debe usar create_ticket_once', 'media'
+  ),
+  '42501', 'new row violates row-level security policy for table "tickets"',
+  'el solicitante no puede crear un ticket por inserción directa'
+)
+from workflow_fixture;
+
 select throws_ok(
   format(
     'insert into public.tickets (usuario_id, mesa_id, categoria_id, asunto, descripcion, prioridad, tecnico_asignado_id) values (%L, %s, %s, %L, %L, %L, %L)',
@@ -491,6 +502,40 @@ select ok(
     'public.create_ticket_once(uuid,integer,integer,text,text,public.prioridad_ticket,integer,integer,numeric,text)', 'EXECUTE'),
   'la reserva queda privada y la RPC exige una sesión autenticada'
 );
+
+select set_config('request.jwt.claim.sub', other_user_id::text, true)
+from workflow_fixture;
+set local role authenticated;
+select lives_ok(
+  format(
+    'insert into public.tickets (usuario_id, mesa_id, categoria_id, asunto, descripcion, prioridad) values (%L, %s, %s, %L, %L, %L)',
+    other_user_id, mesa_id, categoria_id, 'Histórico importado',
+    'Ticket histórico de prueba para RF-26', 'media'
+  ),
+  'el administrador activo conserva la importación histórica'
+) from workflow_fixture;
+select throws_ok(
+  format('select * from public.create_ticket_once(%L, %s, %s, %L, %L, %L)',
+    gen_random_uuid(), categoria_id, mesa_id, 'Alta normal como administrador',
+    'Ticket normal de prueba para RF-06', 'media'),
+  '42501', 'No autorizado para crear tickets',
+  'el administrador usa el flujo de importación y no el alta normal'
+) from workflow_fixture;
+reset role;
+
+update public.profiles p set activo = false
+from workflow_fixture f where p.id = f.other_user_id;
+set local role authenticated;
+select throws_ok(
+  format(
+    'insert into public.tickets (usuario_id, mesa_id, categoria_id, asunto, descripcion, prioridad) values (%L, %s, %s, %L, %L, %L)',
+    other_user_id, mesa_id, categoria_id, 'Histórico rechazado',
+    'Importación intentada por administrador inactivo', 'media'
+  ),
+  '42501', 'new row violates row-level security policy for table "tickets"',
+  'el administrador inactivo no puede importar tickets históricos'
+) from workflow_fixture;
+reset role;
 
 create temporary table ai_creation_fixture as
 select f.*, gen_random_uuid() as ai_key, gen_random_uuid() as retry_key

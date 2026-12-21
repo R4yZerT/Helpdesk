@@ -42,7 +42,7 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 
 | ID | Requisito | Prio |
 |---|---|---|
-| RF-06 | Crear solicitud de mesa de ayuda (categoría, asunto, descripción, prioridad, dependencia). Los reintentos con la misma clave del solicitante y los mismos datos de la solicitud devuelven el ticket original. | M |
+| RF-06 | Crear solicitud de mesa de ayuda (categoría, asunto, descripción, prioridad, dependencia) mediante `create_ticket_once`. Los reintentos con la misma clave del solicitante y los mismos datos de la solicitud devuelven el ticket original. | M |
 | RF-07 | Adjuntar imágenes/documentos a la solicitud | S |
 | RF-08 | Listado de "mis solicitudes" con estado, filtros y búsqueda | M |
 | RF-09 | Ver detalle de una solicitud con historial de estados y comentarios | M |

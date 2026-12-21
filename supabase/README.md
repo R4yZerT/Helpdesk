@@ -192,12 +192,20 @@ formulario siga abierto y el resultado esté pendiente. En PostgreSQL,
 tabla privada antes de crear el ticket. La reserva y la creación se
 confirman en la misma transacción.
 
+La migración `20261221152111_require_idempotent_ticket_creation.sql`
+retira la política de inserción directa para solicitantes. Las altas
+normales deben usar `create_ticket_once`. La inserción directa desde
+sesiones de la aplicación queda reservada a administradores activos
+para la importación histórica (RF-26).
+
 | Petición | Resultado |
 |---|---|
 | Misma clave, mismo solicitante y mismos datos | Devuelve el identificador y número originales. La prioridad queda fijada en la primera creación aunque el catálogo produzca otra prioridad al reintentar. |
 | Misma clave y solicitante, con otro asunto, descripción, mesa o categoría | Devuelve HTTP 409. |
 | Misma clave con otro solicitante | Es una solicitud independiente. |
 | Error de base de datos al crear | Se revierte la reserva y el formulario puede reintentar con la misma clave. |
+| Inserción directa como solicitante o administrador inactivo | PostgREST devuelve HTTP 403. |
+| Importación histórica como administrador activo | PostgREST devuelve HTTP 201. |
 
 La deduplicación cubre la creación del ticket y las acciones que dispara
 la base al insertarlo. Los adjuntos se suben después. La [sugerencia IA se guarda con el ticket](#persistencia-transaccional-de-sugerencias-ia-rf-22). Al recargar o abandonar el
@@ -209,8 +217,8 @@ PostgREST devolvieron el mismo identificador y número. Se guardaron un
 ticket, un evento de asignación y una fila inicial de feedback IA.
 También se verificaron el conflicto HTTP 409, el uso de la misma clave
 por otro solicitante y la recuperación tras un fallo de inserción.
-Pasaron 57 casos pgTAP y 442 pruebas Vitest, con una omitida.
-TypeScript pasó en web, móvil y `shared`.
+Pasaron 85 casos pgTAP en la instancia local con la cadena completa de
+migraciones, incluidos el bloqueo del alta directa y la importación histórica.
 
 
 ## Persistencia transaccional de sugerencias IA (RF-22)
