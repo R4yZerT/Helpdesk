@@ -158,6 +158,9 @@ export function AdminImportScreen() {
         p_filas_raw: rows.length,
         p_tickets: valid,
       }).single<{ filas_importadas: number; filas_en_cuarentena: number }>();
+      if (importError?.code === 'PGRST202') {
+        throw new Error('La importación no está disponible durante la actualización. El CSV sigue seleccionado para reintentar.');
+      }
       if (importError) throw new Error(importError.message);
       setOk(`Importados ${data.filas_importadas} tickets en BD (cuarentena: ${data.filas_en_cuarentena}). Corrida registrada en el log.`);
       await loadHistory();

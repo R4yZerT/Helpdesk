@@ -324,3 +324,22 @@ tickets y su bitácora. Desde la pantalla web se importaron 205 tickets
 sintéticos de un CSV con 206 filas. La pérdida simulada de la primera
 respuesta y el reintento dejaron 205 tickets y una sola corrida visible,
 con una fila en cuarentena.
+
+### Orden de publicación
+
+1. Pausar las importaciones y esperar a que terminen las que estén en curso.
+2. Aplicar primero la migración `20261221154839_import_historical_tickets_atomically.sql`.
+3. Publicar la web nueva. Recargar la pantalla de importación y comprobar
+   que una corrida de prueba muestra el total importado y su entrada en
+   la bitácora.
+
+El ensayo de actualización aplicó la migración pendiente con
+`supabase migration up --local` sobre el esquema anterior, con una bitácora
+ya poblada. Durante el cambio, la web anterior recibió HTTP 403 al intentar
+importar y dejó cero filas nuevas. La web actualizada importó dos tickets
+en una sola corrida y mostró también la entrada histórica.
+
+Si la web nueva se publica primero, PostgREST responde con `PGRST202`.
+La pantalla conserva el CSV y permite reintentar cuando la RPC esté
+disponible. Volver únicamente a la web anterior vuelve a bloquear la
+importación mientras la migración siga aplicada.
