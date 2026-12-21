@@ -3,7 +3,6 @@ import {
   corregirClasificacion,
   confirmarClasificacion,
   esAptoEntrenamiento,
-  registrarSugerenciaIa,
   type TicketIaFeedback,
 } from './ia-feedback.js';
 
@@ -42,65 +41,39 @@ describe('esAptoEntrenamiento', () => {
   });
 });
 
-describe('registrarSugerenciaIa', () => {
-  it('no toca filas ya validadas', async () => {
-    const client = clienteMock({
-      maybeSingle: () => ({ data: { estado: 'confirmada' }, error: null }),
-    });
-    await registrarSugerenciaIa(client, 't1', { mesaId: 11, categoriaId: 101, confianza: 0.8, fuente: 'reglas' });
-    expect((client as unknown as Record<string, ReturnType<typeof vi.fn>>).update).not.toHaveBeenCalled();
-    expect((client as unknown as Record<string, ReturnType<typeof vi.fn>>).insert).not.toHaveBeenCalled();
-  });
-});
-
 describe('confirmarClasificacion', () => {
-  it('usa mesa/categoria actuales del ticket como final', async () => {
-    const fila = {
-      ticket_id: 't1', sugerido_mesa_id: 11, sugerido_categoria_id: 101,
-      confianza: 0.9, fuente: 'beto', estado: 'confirmada',
-      final_mesa_id: 11, final_categoria_id: 101,
-      validado_por: 'u1', validado_en: '2026-01-01',
-    };
-    let updatePayload: unknown = null;
-    const client = clienteMock({
-      single: () => {
-        // Primera llamada single() = lectura del ticket; segunda = fila actualizada
-        if (updatePayload === null) return { data: { mesa_id: 11, categoria_id: 101 }, error: null };
-        return { data: fila, error: null };
-      },
+  it('confirma con una sola RPC y usa el autor devuelto por PostgreSQL', async () => {
+    const rpc = vi.fn(async () => ({
+      data: { ticket_id: 't1', estado: 'confirmada', validado_por: 'u1', final_mesa_id: 11 },
+      error: null,
+    }));
+    await expect(confirmarClasificacion({ rpc } as never, 't1')).resolves.toMatchObject({
+      estado: 'confirmada', validadoPor: 'u1', finalMesaId: 11,
     });
-    const api = client as unknown as Record<string, ReturnType<typeof vi.fn>>;
-    (api.update as ReturnType<typeof vi.fn>).mockImplementation((p: unknown) => {
-      updatePayload = p;
-      return client;
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('validate_ticket_ai_feedback', {
+      p_ticket_id: 't1', p_resultado: 'confirmada',
     });
-    const fb = await confirmarClasificacion(client, 't1', 'u1');
-    expect((updatePayload as Record<string, unknown>).estado).toBe('confirmada');
-    expect((updatePayload as Record<string, unknown>).final_mesa_id).toBe(11);
-    expect(fb.estado).toBe('confirmada');
   });
 });
 
 describe('corregirClasificacion', () => {
-  it('rechaza mesa/categoria inválidas sin tocar BD', async () => {
-    const client = clienteMock({});
-    await expect(corregirClasificacion(client, 't1', 'u1', { mesaId: 0, categoriaId: 101 }))
+  it('rechaza una mesa inválida antes de llamar al servidor', async () => {
+    const rpc = vi.fn();
+    await expect(corregirClasificacion({ rpc } as never, 't1', { mesaId: 0, categoriaId: 101 }))
       .rejects.toThrow('dependencia');
+    expect(rpc).not.toHaveBeenCalled();
   });
-  it('actualiza ticket y marca corregida', async () => {
-    const fila = {
-      ticket_id: 't1', sugerido_mesa_id: 11, sugerido_categoria_id: 101,
-      confianza: 0.7, fuente: 'reglas', estado: 'corregida',
-      final_mesa_id: 33, final_categoria_id: 112,
-      validado_por: 'u1', validado_en: '2026-01-01',
-    };
-    const client = clienteMock({
-      single: () => ({ data: fila, error: null }),
+
+  it('envía ambas correcciones en una sola RPC', async () => {
+    const rpc = vi.fn(async () => ({
+      data: { ticket_id: 't1', estado: 'corregida', final_mesa_id: 33, final_categoria_id: 112 },
+      error: null,
+    }));
+    const fb = await corregirClasificacion({ rpc } as never, 't1', { mesaId: 33, categoriaId: 112 });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('validate_ticket_ai_feedback', {
+      p_ticket_id: 't1', p_resultado: 'corregida', p_mesa_id: 33, p_categoria_id: 112,
     });
-    const fb = await corregirClasificacion(client, 't1', 'u1', { mesaId: 33, categoriaId: 112 });
-    expect(fb.estado).toBe('corregida');
-    expect(fb.finalMesaId).toBe(33);
-    expect(fb.finalCategoriaId).toBe(112);
+    expect(fb).toMatchObject({ estado: 'corregida', finalMesaId: 33, finalCategoriaId: 112 });
     expect(esAptoEntrenamiento(fb)).toBe(true);
   });
 });

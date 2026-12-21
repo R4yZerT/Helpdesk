@@ -1,13 +1,16 @@
 // RF-09/10/13/14/15 — Detalle Técnico
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { addComentario, fetchMesas, fetchCategorias, fetchTecnicoNombres, getTicketDetail, reassignTicket, transitionTicket, validateComentario, ESTADOS, nextEstadosParaRol, formatEstado, formatPrioridad, formatFechaHora, getSlaEstado, getSlaProgreso, getSlaMinutosRestantes, getSlaVencimiento, formatSlaRestante, slaEstadoLabel, FilterDropdown, type TicketDetail } from '@helpdesk/shared';
+import { addComentario, fetchMesas, fetchCategorias, fetchTecnicoNombres, getTicketDetail, listTecnicosPorMesa, reassignTicket, transitionTicket, validateComentario, ESTADOS, nextEstadosParaRol, formatEstado, formatPrioridad, formatFechaHora, getSlaEstado, getSlaProgreso, getSlaMinutosRestantes, getSlaVencimiento, formatSlaRestante, slaEstadoLabel, FilterDropdown, type TicketDetail } from '@helpdesk/shared';
 import { Badge, Card, Divider, TecnicoChip, theme, TicketCommentList, TicketCommentComposer, TicketHistoryList, IaValidationCard } from '@helpdesk/shared';
 import { supabase } from '../../lib/supabase';
 import { reportError } from '../../lib/sentry';
 import { useAuth } from '../../context/AuthContext';
 
-type Props = { route: { params: { id: string } }; navigation?: any };
+type Props = {
+  route: { params: { id: string } };
+  navigation?: { navigate: (name: 'Bandeja') => void };
+};
 
 const tonoEstado = (e: string) => {
   if (e === 'abierto') return 'muted' as const;
@@ -24,7 +27,7 @@ const tonoPrioridad = (p: string) => {
   return 'muted' as const;
 };
 
-export function DetalleTecnicoScreen({ route }: Props) {
+export function DetalleTecnicoScreen({ route, navigation }: Props) {
   const { id } = route.params;
   const { width } = useWindowDimensions();
   const isWide = width >= 1024;
@@ -55,9 +58,9 @@ export function DetalleTecnicoScreen({ route }: Props) {
     let alive = true;
     (async () => {
       try {
-        const { data } = await supabase.from('profiles').select('id,full_name,email').eq('mesa_id', Number(reassignMesaId)).eq('rol', 'tecnico').eq('activo', true).order('full_name');
+        const tecnicos = await listTecnicosPorMesa(supabase, Number(reassignMesaId));
         if (!alive) return;
-        const list = (data ?? []) as { id: string; full_name: string | null; email: string | null }[];
+        const list = tecnicos.map((tecnico) => ({ id: tecnico.id, full_name: tecnico.fullName, email: tecnico.email }));
         setTecnicosMesa(list);
         setTecnicoNombres((prev) => {
           const next = { ...prev };
@@ -128,7 +131,7 @@ export function DetalleTecnicoScreen({ route }: Props) {
       return;
     }
     setTransLoading(estado); setTransError(null);
-    try { await transitionTicket(supabase, id, estado as any, { solucionAplicada: solucion || undefined, onError: (e) => reportError(e, { flujo: 'transicion-comentario' }) }); setShowTrans(false); setSolucion(''); await load(); }
+    try { await transitionTicket(supabase, id, estado as any, { estadoEsperado: detail?.ticket.estado, solucionAplicada: detail?.ticket.estado === 'cerrado' ? undefined : solucion || undefined, onError: (e) => reportError(e, { flujo: 'transicion-comentario' }) }); setShowTrans(false); setSolucion(''); await load(); }
     catch (e) { setTransError(e instanceof Error ? e.message : String(e)); } finally { setTransLoading(null); }
   };
   // Abrir reasignación preseleccionando el asignado actual (evita reasignar a quien ya lo tiene)
@@ -152,7 +155,13 @@ export function DetalleTecnicoScreen({ route }: Props) {
       if (tecChanged) patch.tecnicoId = reassignTecnico || null;
       if (mesaChanged) patch.mesaId = Number(reassignMesaId);
       if (!Object.keys(patch).length) { setReassignError('Sin cambios por aplicar'); return; }
-      await reassignTicket(supabase, id, patch); setShowReassign(false); await load();
+      const updated = await reassignTicket(supabase, id, patch);
+      setShowReassign(false);
+      if (profile?.rol === 'tecnico' && profile.id !== updated.usuarioId && profile.id !== updated.tecnicoAsignadoId) {
+        navigation?.navigate('Bandeja');
+        return;
+      }
+      await load();
     } catch (e) { setReassignError(e instanceof Error ? e.message : String(e)); } finally { setReassignLoading(false); }
   };
 
@@ -183,7 +192,7 @@ export function DetalleTecnicoScreen({ route }: Props) {
   const isTecnicoLike = profile && ['tecnico','jefe','administrador'].includes(profile.rol);
   const isJefeAdmin = profile && ['jefe','administrador'].includes(profile.rol);
   const canReassign = !!isJefeAdmin || (!!isTecnicoLike && ticket.tecnicoAsignadoId === profile?.id);
-  const nextEstados = nextEstadosParaRol(profile?.rol, ticket.estado as any, ESTADOS);
+  const nextEstados = nextEstadosParaRol(profile?.rol, ticket.estado, ESTADOS, profile?.id === ticket.usuarioId);
   // SLA real: el compromiso sale de sla_vence_en (o de la prioridad si falta).
   const slaVence = ticket.slaVenceEn ? new Date(ticket.slaVenceEn) : getSlaVencimiento(ticket.creadoEn, ticket.prioridad as never);
   const slaEstado = getSlaEstado({ creadoEn: ticket.creadoEn, prioridad: ticket.prioridad as never, estado: ticket.estado, venceEn: slaVence.toISOString(), fechaResolucion: ticket.fechaResolucion });
@@ -325,7 +334,13 @@ export function DetalleTecnicoScreen({ route }: Props) {
         validadorId={profile?.id ?? null}
         mesas={mesasRaw}
         categorias={categoriasRaw}
-        onValidated={() => load()}
+        onValidated={(feedback) => {
+          if (feedback.finalMesaId !== ticket.mesaId && profile?.id !== ticket.usuarioId) {
+            navigation?.navigate('Bandeja');
+            return;
+          }
+          void load();
+        }}
       />
       <View style={[isWide ? { flexDirection:'row', gap: theme.space[4], alignItems:'flex-start' } : { gap: theme.space[3] }]}>
         {left}{right}

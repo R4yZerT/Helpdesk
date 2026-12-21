@@ -106,10 +106,9 @@ describe('QA-H6 validarDestinoReasignacion', () => {
     expect(() => validarDestinoReasignacion({ ...ok, mesaId: 3 }, 2)).toThrow('no pertenece a la mesa');
   });
 
-  it('reassignTicket consulta el perfil antes de mutar', () => {
-    const client = readFileSync(TICKETS_URL, 'utf-8').replace(/^\/\/.*$/gm, '');
-    expect(client).toMatch(/from\('profiles'\)\.select\('id,rol,activo,mesa_id'\)/);
-    expect(client).toMatch(/validarDestinoReasignacion\(/);
+  it('reassignTicket delega la validación y el cambio a PostgreSQL', () => {
+    const client = readFileSync(TICKETS_URL, 'utf-8');
+    expect(client).toContain("client.rpc('reassign_ticket'");
   });
 
   it('la pantalla ejecuta una sola reasignación por confirmación', () => {

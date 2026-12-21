@@ -8,7 +8,7 @@
 ## La idea en una frase
 
 Cada vez que un técnico confirma o corrige la categoría sugerida por la IA,
-está creando un ejemplo de entrenamiento. Una vez al mes, esos ejemplos se
+crea un ejemplo de entrenamiento. Al lanzar el workflow, esos ejemplos se
 juntan con el histórico, se entrena un modelo nuevo y **solo reemplaza al
 anterior si demuestra ser mejor**. Si no mejora, se descarta solo.
 
@@ -29,8 +29,9 @@ ignoran. Si los técnicos no validan, el modelo deja de aprender aunque el
 pipeline corra perfecto. La tarjeta `Precisión IA` del dashboard del jefe
 muestra cuántas van pendientes: ese número es el termómetro del loop.
 
-Pueden validar el técnico asignado, el jefe o el admin (regla
-`puede_validar_ia` + RLS en base de datos).
+Solo el técnico asignado y activo puede confirmar o corregir una
+sugerencia. PostgreSQL registra al autor desde su sesión. Si la corrección
+traslada el ticket, queda en la cola de la mesa destino.
 
 ### 2. Export de ejemplos validados (manual)
 
@@ -40,10 +41,18 @@ Actions → *Run workflow*. No tiene cron: necesita
 `modelos-ia`. Pasos que ejecuta:
 
 1. `export_dataset_validado.py` → descarga solo filas
-   `confirmada`/`corregida` a `dataset_validado.csv`.
+   `confirmada`/`corregida` a `dataset_validado.csv`. La vista se lee con
+   `service_role` desde el proceso de reentrenamiento. El CSV usa los valores
+   validados y conserva una fila por `ticket_id`. La descarga avanza por
+   identificador hasta agotar los resultados, incluso si PostgREST devuelve
+   menos filas por página que las solicitadas.
 2. `build_retrain_dataset.py` → une ese CSV con el histórico
-   (`tickets_clean.parquet`), elimina duplicados y textos muy cortos
-   (< 5 caracteres). Resultado: `dataset_retrain.parquet`.
+   (`tickets_clean.parquet`), elimina duplicados por texto y categoría y
+   filtra textos muy cortos (< 5 caracteres). Resultado: `dataset_retrain.parquet`.
+
+Las páginas se consultan por separado. Una validación que se confirme
+durante la exportación puede quedar para la siguiente ejecución.
+Véanse las [pruebas locales de exportación](../supabase/README.md#exportación-del-dataset-validado-rf-22).
 
 ### 3. Entrenamiento con examen de calidad (automático)
 

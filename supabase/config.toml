@@ -183,20 +183,10 @@ enable_signup = true
 enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
 enable_manual_linking = false
-# NIST SP 800-63B §5.1.1.2: mínimo 8, sin composición forzada, check HIBP vía hook
+# GoTrue aplica la longitud mínima directamente. El hook de alta recibe
+# metadatos del usuario, sin acceso a la contraseña.
 minimum_password_length = 8
-# Sin composición forzada (NIST prohíbe complexity rules); validación robusta en shared/src/password.ts + hook servidor
 password_requirements = ""
-
-# RF-01 (Fase 3): enforcement HIBP no-bypasseable para signups directos a Auth API.
-# Desplegar Edge auth-validate y cablearla como Auth Hook before-user-created
-# (Dashboard → Authentication → Hooks, o Management API). Ejemplo local:
-# [auth.hook.before_user_created]
-# enabled = true
-# uri = "pg-functions://postgres/public/auth-validate-hook"
-# secrets = "env(AUTH_HOOK_SECRET)"
-# NOTA: el password change self-service (updateUser) no tiene hook en Supabase Auth;
-# ahí el enforcement es validatePassword() en cliente + Edges admin en servidor.
 
 # Configure passkey sign-ins.
 # [auth.passkey]
@@ -285,7 +275,7 @@ inactivity_timeout = "30m"
 
 [auth.hook.before_user_created]
 enabled = true
-uri = "pg-functions://postgres/auth/validate_password_hook"
+uri = "pg-functions://postgres/public/validate_password_hook"
 
 # This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
 # [auth.hook.custom_access_token]

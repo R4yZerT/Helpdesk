@@ -215,77 +215,53 @@ describe('fetchAdjuntos', () => {
 });
 
 // Fake para createTicket: auth + catálogo + insert.
-function createTicketClient(catSingle: unknown, insertSingle: unknown, userId: string | null = 'u-1', authThrows = false) {
-  const insertSingleFn = vi.fn(async () => insertSingle);
-  return {
-    client: {
-      auth: {
-        getUser: authThrows ? vi.fn(async () => { throw new Error('off'); }) : vi.fn(async () => ({ data: { user: userId ? { id: userId } : null } })),
-      },
-      from: vi.fn((table: string) => {
-        if (table === 'ticket_categories') {
-          return { select: vi.fn(() => ({ eq: vi.fn(() => ({ single: vi.fn(async () => catSingle) })) })) };
-        }
-        if (table === 'tickets') {
-          return { insert: vi.fn(() => ({ select: vi.fn(() => ({ single: insertSingleFn })) })) };
-        }
-        throw new Error('tabla inesperada ' + table);
-      }),
-    } as never,
-    insertSingleFn,
-  };
-}
-
 describe('createTicket', () => {
-  it('rechaza input inválido sin tocar DB', async () => {
-    const { client } = createTicketClient({}, {});
-    await expect(createTicket(client, { ...baseCreate, asunto: 'x' })).rejects.toThrow();
-    expect((client as unknown as { from: unknown }).from).not.toHaveBeenCalled();
-  });
-  it('resuelve prioridad por subcategoría (Eléctrica → critica)', async () => {
-    const inserted: Record<string, unknown>[] = [];
-    const { client } = createTicketClient(
-      { data: { subcategoria: 'Eléctrica' }, error: null },
-      { data: { id: 'nuevo', numero: 42 }, error: null },
-    );
-    const fromSpy = (client as unknown as { from: unknown }).from as unknown as ReturnType<typeof vi.fn>;
-    fromSpy.mockImplementation((table: string) => {
-      if (table === 'ticket_categories') {
-        return { select: vi.fn(() => ({ eq: vi.fn(() => ({ single: vi.fn(async () => ({ data: { subcategoria: 'Eléctrica' }, error: null })) })) })) };
-      }
-      return {
-        insert: vi.fn((payload: Record<string, unknown>) => {
-          inserted.push(payload);
-          return { select: vi.fn(() => ({ single: vi.fn(async () => ({ data: { id: 'nuevo', numero: 42 }, error: null })) })) };
-        }),
-      };
+  const opts = { idempotencyKey: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' };
+
+  function setup(category: string | null, response: unknown) {
+    const from = vi.fn(() => {
+      if (!category) throw new Error('sin catálogo');
+      return { select: () => chainable({ data: { subcategoria: category }, error: null }) };
     });
-    const out = await createTicket(client, baseCreate);
-    expect(out).toEqual({ id: 'nuevo', numero: 42 });
-    expect(inserted[0]['prioridad']).toBe('critica');
-    expect(inserted[0]['usuario_id']).toBe('u-1');
+    const rpc = vi.fn(() => chainable(response));
+    return { from, rpc, client: { from, rpc } as never };
+  }
+
+  it('rechaza input inválido sin tocar DB', async () => {
+    const { client, from, rpc } = setup(null, null);
+    await expect(createTicket(client, { ...baseCreate, asunto: 'x' }, opts)).rejects.toThrow();
+    expect(from).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
   });
-  it('fallback media si catálogo falla; propaga error de insert y respeta opts', async () => {
-    const spyPayload: Record<string, unknown>[] = [];
-    const mk = (insertSingle: unknown) => ({
-      auth: { getUser: vi.fn(async () => ({ data: { user: { id: 'u-9' } } })) },
-      from: vi.fn((table: string) => {
-        if (table === 'ticket_categories') {
-          return { select: vi.fn(() => { throw new Error('sin catálogo'); }) };
-        }
-        return {
-          insert: vi.fn((p: Record<string, unknown>) => {
-            spyPayload.push(p);
-            return { select: vi.fn(() => ({ single: vi.fn(async () => insertSingle) })) };
-          }),
-        };
-      }),
-    }) as never;
-    await createTicket(mk({ data: { id: 'a', numero: 1 }, error: null }), baseCreate, { id: 'fijo' });
-    expect(spyPayload[0]['prioridad']).toBe('media');
-    expect(spyPayload[0]['tecnico_asignado_id']).toBeUndefined();
-    expect(spyPayload[0]['id']).toBe('fijo');
-    await expect(createTicket(mk({ data: null, error: { message: 'insert mal' } }), baseCreate)).rejects.toThrow('insert mal');
+
+  it('resuelve prioridad por subcategoría y reutiliza la clave en cada llamada', async () => {
+    const result = { id: 'nuevo', numero: 42 };
+    const { client, rpc } = setup('Eléctrica', { data: result, error: null });
+    await expect(createTicket(client, baseCreate, opts)).resolves.toEqual(result);
+    await expect(createTicket(client, baseCreate, opts)).resolves.toEqual(result);
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenCalledWith('create_ticket_once', expect.objectContaining({
+      p_clave: opts.idempotencyKey, p_prioridad: 'critica',
+    }));
+  });
+
+  it('envía los datos de BETO junto con el ticket en una sola RPC', async () => {
+    const { client, rpc } = setup(null, { data: { id: 'nuevo', numero: 42 }, error: null });
+    await createTicket(client, baseCreate, {
+      ...opts, sugerencia: { categoriaId: 2, mesaId: 3, confianza: 0.85, fuente: 'beto' },
+    });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('create_ticket_once', expect.objectContaining({
+      p_sugerido_categoria_id: 2, p_sugerido_mesa_id: 3, p_confianza: 0.85, p_fuente: 'beto',
+    }));
+  });
+
+  it('usa prioridad media si falla el catálogo y distingue el conflicto de clave', async () => {
+    const { client, rpc } = setup(null, { data: null, error: { code: 'PT409' } });
+    await expect(createTicket(client, baseCreate, opts)).rejects.toThrow('Revisa Mis solicitudes');
+    expect(rpc).toHaveBeenCalledWith('create_ticket_once', expect.objectContaining({ p_prioridad: 'media' }));
+    const failure = setup(null, { data: null, error: { message: 'insert mal' } });
+    await expect(createTicket(failure.client, baseCreate, opts)).rejects.toThrow('insert mal');
   });
 });
 
@@ -362,21 +338,20 @@ describe('updateTicket / cancelTicket', () => {
   function updateClient(res: unknown) {
     return {
       from: vi.fn(() => ({
-        // Eco del payload sobre la fila base para verificar trim/mapeo.
-        update: vi.fn((payload: Record<string, unknown>) => ({
-          eq: vi.fn(() => ({
-            select: vi.fn(() => ({
-              single: vi.fn(async () => {
-                if (res !== null && typeof res === 'object' && 'data' in (res as Record<string, unknown>)) {
-                  const r = res as { data: Record<string, unknown> | null; error: unknown };
-                  if (r.data) return { data: { ...ticketRow(), ...r.data, ...payload }, error: null };
-                  return r;
-                }
-                return res;
-              }),
-            })),
-          })),
-        })),
+        update: vi.fn((payload: Record<string, unknown>) => {
+          async function result() {
+            if (res !== null && typeof res === 'object' && 'data' in res) {
+              const r = res as { data: Record<string, unknown> | null; error: unknown };
+              if (r.data) return { data: { ...ticketRow(), ...r.data, ...payload }, error: null };
+            }
+            return res;
+          }
+          const query = {
+            eq: vi.fn(() => query),
+            select: vi.fn(() => ({ single: result, maybeSingle: result })),
+          };
+          return query;
+        }),
       })),
     } as never;
   }
@@ -397,6 +372,7 @@ describe('updateTicket / cancelTicket', () => {
     const c = updateClient({ data: { ...row, estado: 'cerrado' }, error: null });
     expect((await cancelTicket(c, 't1')).estado).toBe('cerrado');
     await expect(cancelTicket(c, '')).rejects.toThrow('ticketId');
+    await expect(cancelTicket(updateClient({ data: null, error: null }), 't1')).rejects.toThrow('seguir abierto');
     await expect(cancelTicket(updateClient({ data: null, error: { message: 'policy denied' } }), 't1')).rejects.toThrow('cancelar');
     await expect(cancelTicket(updateClient({ data: null, error: { message: 'db' } }), 't1')).rejects.toThrow('db');
   });
@@ -451,6 +427,34 @@ describe('transitionTicket', () => {
     await expect(transitionTicket(transitionClient('en_proceso', null, null, null), 't1', 'solucionado', { solucionAplicada: 'Se cambió el fusible' })).rejects.toThrow('Recarga');
     await expect(transitionTicket(transitionClient('en_proceso', null, null, 'update mal'), 't1', 'solucionado', { solucionAplicada: 'Se cambió el fusible' })).rejects.toThrow('update mal');
   });
+  it('reabre con un update limitado al estado cerrado y no reenvía la solución', async () => {
+    const updateQuery = chainable({ data: ticketRow({ estado: 'devuelto' }), error: null });
+    const update = vi.fn(() => updateQuery);
+    const from = vi.fn(() => ({
+      select: () => chainable({ data: { estado: 'cerrado' }, error: null }),
+      update,
+    }));
+    const reopened = await transitionTicket({ from } as never, 't1', 'devuelto', {
+      estadoEsperado: 'cerrado', solucionAplicada: 'Solución anterior', comentario: 'Comentario opcional',
+    });
+    expect(reopened.estado).toBe('devuelto');
+    expect(update).toHaveBeenCalledWith({ estado: 'devuelto' });
+    expect(updateQuery.eq).toHaveBeenCalledWith('estado', 'cerrado');
+    expect(from).toHaveBeenCalledTimes(2);
+  });
+
+  it('rechaza la reapertura si el ticket ya cambió de estado', async () => {
+    const update = vi.fn();
+    const from = () => ({
+      select: () => chainable({ data: { estado: 'solucionado' }, error: null }),
+      update,
+    });
+    await expect(transitionTicket({ from } as never, 't1', 'devuelto', {
+      estadoEsperado: 'cerrado',
+    })).rejects.toThrow('cambió de estado');
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it('comentario es opcional; su fallo no revierte estado y se notifica por onError', async () => {
     const okRow = ticketRow({ estado: 'solucionado' });
     const onError = vi.fn();
@@ -466,38 +470,35 @@ describe('transitionTicket', () => {
 });
 
 describe('reassignTicket', () => {
-  const row = ticketRow({ tecnico_asignado_id: 'tec-2' });
-  function reassignClient(perfil: unknown, perfilErr: string | null, mesaId: number, ticketErr: string | null, updateRes: unknown) {
-    return {
-      from: vi.fn((table: string) => {
-        if (table === 'profiles') {
-          return { select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle: vi.fn(async () => (perfilErr ? { data: null, error: { message: perfilErr } } : { data: perfil, error: null })) })) })) };
-        }
-        if (table === 'tickets') {
-          const sel = { select: vi.fn(() => ({ eq: vi.fn(() => ({ single: vi.fn(async () => (ticketErr ? { data: null, error: { message: ticketErr } } : { data: { mesa_id: mesaId }, error: null })) })) })) };
-          return {
-            ...sel,
-            update: vi.fn(() => ({ eq: vi.fn(() => ({ select: vi.fn(() => ({ single: vi.fn(async () => updateRes) })) })) })),
-          };
-        }
-        throw new Error('tabla ' + table);
-      }),
-    } as never;
-  }
-  const perfilOk = { id: 'tec-2', rol: 'tecnico', activo: true, mesa_id: 5 };
-  it('valida entrada y mesa inválida', async () => {
-    const c = reassignClient(perfilOk, null, 5, null, { data: row, error: null });
-    await expect(reassignTicket(c, '', { tecnicoId: 'x' })).rejects.toThrow('ticketId');
-    await expect(reassignTicket(c, 't1', {})).rejects.toThrow('Nada que reasignar');
-    await expect(reassignTicket(c, 't1', { mesaId: -1 })).rejects.toThrow('Mesa inválida');
+  it('valida entrada y exige una mesa válida si se envía', async () => {
+    const rpc = vi.fn();
+    const client = { rpc } as never;
+    await expect(reassignTicket(client, '', { tecnicoId: 'x' })).rejects.toThrow('ticketId');
+    await expect(reassignTicket(client, 't1', {})).rejects.toThrow('Nada que reasignar');
+    await expect(reassignTicket(client, 't1', { mesaId: -1 })).rejects.toThrow('Mesa inválida');
+    await expect(reassignTicket(client, 't1', { mesaId: null })).rejects.toThrow('Mesa inválida');
+    expect(rpc).not.toHaveBeenCalled();
   });
-  it('reasigna técnico validando destino; propaga errores', async () => {
-    const out = await reassignTicket(reassignClient(perfilOk, null, 5, null, { data: row, error: null }), 't1', { tecnicoId: 'tec-2' });
-    expect(out.tecnicoAsignadoId).toBe('tec-2');
-    await expect(reassignTicket(reassignClient(null, null, 5, null, { data: row, error: null }), 't1', { tecnicoId: 'tec-9' })).rejects.toThrow('no encontrado');
-    await expect(reassignTicket(reassignClient(perfilOk, 'perfil mal', 5, null, { data: row, error: null }), 't1', { tecnicoId: 'tec-2' })).rejects.toThrow('perfil mal');
-    await expect(reassignTicket(reassignClient(perfilOk, null, 5, 'ticket mal', { data: row, error: null }), 't1', { tecnicoId: 'tec-2' })).rejects.toThrow('ticket mal');
-    await expect(reassignTicket(reassignClient(perfilOk, null, 5, null, { data: null, error: { message: 'upd mal' } }), 't1', { mesaId: 5 })).rejects.toThrow('upd mal');
+
+  it('envía un solo cambio y permite dejar el ticket en cola', async () => {
+    const rpc = vi.fn(async () => ({ data: ticketRow({ mesa_id: 5 }), error: null }));
+    const result = await reassignTicket({ rpc } as never, 't1', { mesaId: 5 });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('reassign_ticket', {
+      p_ticket_id: 't1', p_tecnico_id: null, p_mesa_id: 5,
+    });
+    expect(result).toMatchObject({ mesaId: 5, tecnicoAsignadoId: null });
+  });
+
+  it('envía el técnico elegido y propaga rechazos de PostgreSQL', async () => {
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: ticketRow({ tecnico_asignado_id: 'tec-2' }), error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: 'Técnico inactivo' } });
+    const client = { rpc } as never;
+    expect((await reassignTicket(client, 't1', { tecnicoId: 'tec-2' })).tecnicoAsignadoId).toBe('tec-2');
+    expect(rpc).toHaveBeenNthCalledWith(1, 'reassign_ticket', {
+      p_ticket_id: 't1', p_tecnico_id: 'tec-2', p_mesa_id: null,
+    });
+    await expect(reassignTicket(client, 't1', { tecnicoId: 'tec-2' })).rejects.toThrow('inactivo');
   });
 });
 

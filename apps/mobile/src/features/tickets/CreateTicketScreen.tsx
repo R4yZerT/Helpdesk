@@ -1,6 +1,7 @@
 // RF-06 — Crear solicitud: descripción primero → IA sugiere dependencia + categoría → prioridad bloqueada
 // La asignación del técnico se realiza de forma automática en la base de datos.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { randomUUID } from 'expo-crypto';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import {
@@ -13,7 +14,6 @@ import {
   getPrioridadPorCategoria,
   resolverMesaId,
   predecirCategoria,
-  registrarSugerenciaIa,
   type CreateTicketInput,
   type PrediccionCategoria,
   type Mesa,
@@ -34,6 +34,8 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
   const [mesas, setMesas] = useState<Mesa[]>([]);
   const [loadingCats, setLoadingCats] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const submitInFlightRef = useRef(false);
+  const creationAttemptRef = useRef<{ key: string; confirmed: boolean } | null>(null);
 
   const [form, setForm] = useState<CreateTicketInput>({
     categoriaId: 0,
@@ -45,6 +47,7 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
   const [errors, setErrors] = useState<Partial<Record<keyof CreateTicketInput, string>>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [sugerencia, setSugerencia] = useState<PrediccionCategoria | null>(null);
+  const textoSugeridoRef = useRef<string | null>(null);
   const [iaLoading, setIaLoading] = useState(false);
   // Si el usuario elige dependencia/categoría manualmente, la IA no debe sobrescribir.
   const eleccionManualRef = useRef(false);
@@ -89,6 +92,7 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
       void (async () => {
         const res = await predecirCategoria(texto, { categorias, mesas });
         if (cancelado) return;
+        textoSugeridoRef.current = texto;
         setSugerencia(res);
         setIaLoading(false);
         if (res && !eleccionManualRef.current) {
@@ -110,8 +114,13 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
   };
 
   const resetTrasCrear = () => {
+    creationAttemptRef.current = null;
     setForm({ categoriaId: 0, asunto: '', descripcion: '', prioridad: 'media', mesaId: null });
-    setAdjuntos([]); setErrors({}); setTouched({}); setSugerencia(null); eleccionManualRef.current = false; navigation?.goBack?.();
+    setAdjuntos([]);
+    setErrors({});
+    setTouched({});
+    setSugerencia(null);
+    eleccionManualRef.current = false;
   };
 
   const onPickFiles = (files: FileList | null) => {
@@ -184,6 +193,7 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
   };
 
   const onSubmit = async () => {
+    if (submitInFlightRef.current || creationAttemptRef.current?.confirmed) return;
     setSubmitError(null);
     const errs = validateCreateTicket(form);
     setErrors(errs);
@@ -192,24 +202,18 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
       setSubmitError(Object.values(errs)[0] ?? 'Revisa los campos marcados');
       return;
     }
+    submitInFlightRef.current = true;
     setSubmitting(true);
     try {
+      const attempt = creationAttemptRef.current ??= { key: randomUUID(), confirmed: false };
+      const texto = `${form.asunto} ${form.descripcion}`.trim();
+      const sugerenciaDelEnvio = textoSugeridoRef.current === texto ? sugerencia : null;
       const { data: { user } } = await supabase.auth.getUser();
-      const res = await createTicket(supabase, form);
-      // Guarda la sugerencia IA vista al crear — el trigger crea la fila pendiente,
-      // aquí se completa con mesa/categoría sugeridas para el loop de validación.
-      try {
-        if (sugerencia) {
-          await registrarSugerenciaIa(supabase, res.id, {
-            mesaId: sugerencia.mesaId ?? null,
-            categoriaId: sugerencia.categoriaId ?? null,
-            confianza: sugerencia.confianza ?? null,
-            fuente: sugerencia.fuente === 'beto' ? 'beto' : 'reglas',
-          });
-        }
-      } catch (fbErr) {
-        reportError(fbErr, { flujo: 'crear-feedback-ia' });
-      }
+      const res = await createTicket(supabase, form, {
+        idempotencyKey: attempt.key,
+        sugerencia: sugerenciaDelEnvio,
+      });
+      attempt.confirmed = true;
       const adjuntosFailed: string[] = [];
       if (adjuntos.length) {
         for (const a of adjuntos) {
@@ -228,16 +232,18 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
       if (adjuntosFailed.length) {
         const msg = `Ticket #${res.numero} creado, pero falló la subida de: ${adjuntosFailed.join(', ')}`;
         setAdjuntoError(msg);
-        fb.show(adjuntosFailed.length === adjuntos.length ? 'Ticket creado — adjuntos fallaron' : 'Algunos adjuntos fallaron', msg, 'warning', { onConfirm: resetTrasCrear });
+        fb.show(adjuntosFailed.length === adjuntos.length ? 'Ticket creado — adjuntos fallaron' : 'Algunos adjuntos fallaron', msg, 'warning', { onConfirm: () => navigation?.goBack?.() });
         return;
       }
-      fb.show('Solicitud creada', `Ticket #${res.numero} creado correctamente`, 'success', { onConfirm: resetTrasCrear });
+      fb.show('Solicitud creada', `Ticket #${res.numero} creado correctamente`, 'success', { onConfirm: () => navigation?.goBack?.() });
     } catch (e) {
       const msg = humanizeError(e instanceof Error ? e.message : String(e));
       reportError(e, { flujo: 'crear-ticket' });
       setSubmitError(msg);
       fb.show('Error al crear', msg, 'error');
     } finally {
+      if (creationAttemptRef.current?.confirmed) resetTrasCrear();
+      submitInFlightRef.current = false;
       setSubmitting(false);
     }
   };

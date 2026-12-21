@@ -152,7 +152,8 @@ Deno.serve(async (req: Request) => {
 
   if (mesaId !== null) {
     const { data: mesa, error: mesaErr } = await adminClient.from('mesas').select('id').eq('id', mesaId).single();
-    if (mesaErr || !mesa) return Response.json({ error: 'Mesa no existe' }, { status: 400, headers });
+    if (mesaErr?.code === 'PGRST116') return Response.json({ error: 'Mesa no existe' }, { status: 400, headers });
+    if (mesaErr || !mesa) return Response.json({ error: 'No se pudo consultar la mesa' }, { status: 500, headers });
   }
   // Verificar cédula y correo duplicados antes de crear auth
   const { data: dupCed } = await adminClient.from('profiles').select('id').eq('cedula', cedula).maybeSingle();
@@ -163,8 +164,8 @@ Deno.serve(async (req: Request) => {
   const { data, error } = await adminClient.auth.admin.createUser({
     email,
     password,
-    email_confirm: true,
-    user_metadata: { full_name: fullName, rol: rolDb, cedula },
+    email_confirm: false,
+    user_metadata: { full_name: fullName },
   });
   if (error) {
     if (/already.*exists|duplicate/i.test(error.message)) return Response.json({ error: 'Correo ya registrado' }, { status: 409, headers });
@@ -173,12 +174,29 @@ Deno.serve(async (req: Request) => {
   const newId = data.user?.id;
   if (!newId) return Response.json({ error: 'No se pudo crear usuario' }, { status: 500, headers });
 
-  // Trigger handle_new_user ya creó profile; actualizar cedula/email/mesa_id por si acaso
-  const { error: upErr } = await adminClient.from('profiles').update({ cedula, email, mesa_id: mesaId }).eq('id', newId);
-  if (upErr) {
-    if (/duplicate|unique/i.test(upErr.message) && /cedula/i.test(upErr.message)) return Response.json({ error: 'Cédula ya registrada' }, { status: 409, headers });
-    if (/duplicate|unique/i.test(upErr.message)) return Response.json({ error: 'Correo ya registrado' }, { status: 409, headers });
-    return Response.json({ id: newId, warning: `Usuario creado pero no se asignó cédula/mesa: ${upErr.message}` }, { status: 201, headers });
+  // El alta queda sin confirmar hasta que el perfil administrativo esté completo.
+  const rollbackSignup = async () => {
+    const { error: cleanupError } = await adminClient.auth.admin.deleteUser(newId);
+    if (cleanupError) console.error('[admin-create-user] Limpieza pendiente', { userId: newId, code: cleanupError.code });
+  };
+
+  const { error: profileError } = await adminClient.from('profiles')
+    .update({ rol: rolDb, cedula, mesa_id: mesaId })
+    .eq('id', newId)
+    .select('id')
+    .single();
+  if (profileError) {
+    await rollbackSignup();
+    if (profileError.code === '23505' && /cedula/i.test(profileError.message)) {
+      return Response.json({ error: 'Cédula ya registrada' }, { status: 409, headers });
+    }
+    return Response.json({ error: 'No se pudo completar el perfil' }, { status: 500, headers });
+  }
+
+  const { error: confirmError } = await adminClient.auth.admin.updateUserById(newId, { email_confirm: true });
+  if (confirmError) {
+    await rollbackSignup();
+    return Response.json({ error: 'No se pudo confirmar el alta' }, { status: 500, headers });
   }
 
   return Response.json({ id: newId }, { status: 201, headers });

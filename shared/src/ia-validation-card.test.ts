@@ -9,9 +9,10 @@ function repo(path: string): string {
 describe('Tarjeta de validación IA', () => {
   const card = repo('shared/src/ui/ticket/IaValidationCard.tsx');
 
-  it('oculta placeholders y sugerencias incompletas', () => {
+  it('oculta filas sin categoría sugerida y admite una sugerencia sin mesa', () => {
     expect(card).toContain('if (!haySugerencia) return null;');
-    expect(card).toContain('fb.sugeridoCategoriaId != null && fb.sugeridoMesaId != null');
+    expect(card).toContain('const haySugerencia = fb.sugeridoCategoriaId != null;');
+    expect(card).toContain('fb.sugeridoMesaId === null || ticketMesaId === fb.sugeridoMesaId');
     expect(card).toContain('if (!fb || fb.estado !== \'pendiente\') return null;');
   });
 

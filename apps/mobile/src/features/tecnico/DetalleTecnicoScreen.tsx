@@ -7,7 +7,10 @@ import { supabase } from '../../lib/supabase';
 import { reportError } from '../../lib/sentry';
 import { useAuth } from '../../context/AuthContext';
 
-type Props = { route: { params: { id: string } }; navigation?: any };
+type Props = {
+  route: { params: { id: string } };
+  navigation?: { navigate: (name: 'Bandeja') => void };
+};
 
 const tonoEstado = (e: string) => {
   if (e === 'abierto') return 'muted' as const;
@@ -24,7 +27,7 @@ const tonoPrioridad = (p: string) => {
   return 'muted' as const;
 };
 
-export function DetalleTecnicoScreen({ route }: Props) {
+export function DetalleTecnicoScreen({ route, navigation }: Props) {
   const { id } = route.params;
   const { width } = useWindowDimensions();
   const isWide = width >= 1024;
@@ -106,7 +109,7 @@ export function DetalleTecnicoScreen({ route }: Props) {
       return;
     }
     setTransLoading(estado); setTransError(null);
-    try { await transitionTicket(supabase, id, estado as any, { solucionAplicada: solucion || undefined, onError: (e) => reportError(e, { flujo: 'transicion-comentario' }) }); setShowTrans(false); setSolucion(''); await load(); }
+    try { await transitionTicket(supabase, id, estado as any, { estadoEsperado: detail?.ticket.estado, solucionAplicada: detail?.ticket.estado === 'cerrado' ? undefined : solucion || undefined, onError: (e) => reportError(e, { flujo: 'transicion-comentario' }) }); setShowTrans(false); setSolucion(''); await load(); }
     catch (e) { setTransError(e instanceof Error ? e.message : String(e)); } finally { setTransLoading(null); }
   };
   const onReassign = async () => {
@@ -116,7 +119,13 @@ export function DetalleTecnicoScreen({ route }: Props) {
       if (reassignTecnico.trim()) patch.tecnicoId = reassignTecnico.trim() === 'null' ? null : reassignTecnico.trim();
       if (reassignMesa.trim()) patch.mesaId = reassignMesa.trim() === 'null' ? null : Number(reassignMesa.trim());
       if (!Object.keys(patch).length) { setReassignError('Ingresa técnico UUID o mesa ID'); return; }
-      await reassignTicket(supabase, id, patch); setShowReassign(false); setReassignTecnico(''); setReassignMesa(''); await load();
+      const updated = await reassignTicket(supabase, id, patch);
+      setShowReassign(false);
+      if (profile?.rol === 'tecnico' && profile.id !== updated.usuarioId && profile.id !== updated.tecnicoAsignadoId) {
+        navigation?.navigate('Bandeja');
+        return;
+      }
+      await load();
     } catch (e) { setReassignError(e instanceof Error ? e.message : String(e)); } finally { setReassignLoading(false); }
   };
 
@@ -147,7 +156,7 @@ export function DetalleTecnicoScreen({ route }: Props) {
   const isTecnicoLike = profile && ['tecnico','jefe','administrador'].includes(profile.rol);
   const isJefeAdmin = profile && ['jefe','administrador'].includes(profile.rol);
   const canReassign = !!isJefeAdmin || (!!isTecnicoLike && ticket.tecnicoAsignadoId === profile?.id);
-  const nextEstados = nextEstadosParaRol(profile?.rol, ticket.estado as any, ESTADOS);
+  const nextEstados = nextEstadosParaRol(profile?.rol, ticket.estado, ESTADOS, profile?.id === ticket.usuarioId);
   const slaVence = ticket.slaVenceEn ? new Date(ticket.slaVenceEn) : getSlaVencimiento(ticket.creadoEn, ticket.prioridad as never);
   const slaEstado = getSlaEstado({ creadoEn: ticket.creadoEn, prioridad: ticket.prioridad as never, estado: ticket.estado, venceEn: slaVence.toISOString(), fechaResolucion: ticket.fechaResolucion });
   const slaPct = Math.round(Math.min(100, getSlaProgreso(ticket.creadoEn, slaVence.toISOString())));
@@ -291,7 +300,13 @@ export function DetalleTecnicoScreen({ route }: Props) {
         validadorId={profile?.id ?? null}
         mesas={mesasRaw}
         categorias={categoriasRaw}
-        onValidated={() => load()}
+        onValidated={(feedback) => {
+          if (feedback.finalMesaId !== ticket.mesaId && profile?.id !== ticket.usuarioId) {
+            navigation?.navigate('Bandeja');
+            return;
+          }
+          void load();
+        }}
       />
       <View style={[isWide ? { flexDirection:'row', gap: theme.space[4], alignItems:'flex-start' } : { gap: theme.space[3] }]}>
         {left}{right}

@@ -157,7 +157,7 @@ export function TicketDetailScreen({ route, navigation }: Props) {
     setTransLoading(estado);
     setTransError(null);
     try {
-      await transitionTicket(supabase, id, estado as any, { solucionAplicada: sol || undefined, onError: (e) => reportError(e, { flujo: 'transicion-comentario' }) });
+      await transitionTicket(supabase, id, estado as any, { estadoEsperado: detail?.ticket.estado, solucionAplicada: detail?.ticket.estado === 'cerrado' ? undefined : sol || undefined, onError: (e) => reportError(e, { flujo: 'transicion-comentario' }) });
       setShowTrans(false);
       setSolucion('');
       await load();
@@ -196,7 +196,7 @@ export function TicketDetailScreen({ route, navigation }: Props) {
   const isTecnicoLike = profile && ['tecnico','jefe','administrador'].includes(profile.rol);
   const isJefeAdmin = profile && ['jefe','administrador'].includes(profile.rol);
   const canReassign = !!isJefeAdmin || (!!isTecnicoLike && ticket.tecnicoAsignadoId === profile?.id);
-  const nextEstados = nextEstadosParaRol(profile?.rol, ticket.estado as any, ESTADOS);
+  const nextEstados = nextEstadosParaRol(profile?.rol, ticket.estado, ESTADOS, profile?.id === ticket.usuarioId);
   const slaVence = (ticket as any).slaVenceEn ? new Date((ticket as any).slaVenceEn) : getSlaVencimiento(ticket.creadoEn, ticket.prioridad as any);
   const slaEstado = getSlaEstado({ creadoEn: ticket.creadoEn, prioridad: ticket.prioridad as any, estado: ticket.estado, venceEn: slaVence.toISOString(), fechaResolucion: ticket.fechaResolucion });
   const slaPct = Math.round(Math.min(100, getSlaProgreso(ticket.creadoEn, slaVence.toISOString())));
@@ -274,7 +274,7 @@ export function TicketDetailScreen({ route, navigation }: Props) {
             transLoading={transLoading}
             transError={transError}
             reassignError={reassignError}
-            isSolicitante={isSolicitante}
+            isSolicitante={isSolicitante || (isOwner && ticket.estado === 'cerrado')}
             nextEstados={nextEstados}
             onTransition={onTransition}
             onReassign={onReassign}

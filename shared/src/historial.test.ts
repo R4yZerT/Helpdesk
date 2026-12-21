@@ -5,23 +5,28 @@ import { formatDuracion, formatFechaHora, nextEstadosParaRol } from './historial
 
 describe('nextEstadosParaRol', () => {
   it('solicitante no ve acciones si el ticket sigue abierto', () => {
-    expect(nextEstadosParaRol('usuario', 'abierto', ESTADOS)).toEqual([]);
-    expect(nextEstadosParaRol('usuario', 'en_proceso', ESTADOS)).toEqual([]);
+    expect(nextEstadosParaRol('usuario', 'abierto', ESTADOS, true)).toEqual([]);
+    expect(nextEstadosParaRol('usuario', 'en_proceso', ESTADOS, true)).toEqual([]);
   });
 
   it('solicitante solo confirma cierre o devuelve desde solucionado', () => {
-    expect(nextEstadosParaRol('usuario', 'solucionado', ESTADOS)).toEqual(['cerrado', 'devuelto']);
+    expect(nextEstadosParaRol('usuario', 'solucionado', ESTADOS, true)).toEqual(['cerrado', 'devuelto']);
   });
 
   it('solicitante puede reabrir ticket cerrado', () => {
-    expect(nextEstadosParaRol('usuario', 'cerrado', ESTADOS)).toEqual(['devuelto']);
+    expect(nextEstadosParaRol('usuario', 'cerrado', ESTADOS, true)).toEqual(['devuelto']);
+    expect(nextEstadosParaRol('tecnico', 'cerrado', ESTADOS, true)).toEqual(['devuelto']);
+    for (const rol of ['usuario', 'tecnico', 'jefe', 'administrador'] as const) {
+      expect(nextEstadosParaRol(rol, 'cerrado', ESTADOS, false)).toEqual([]);
+    }
+    expect(nextEstadosParaRol(undefined, 'cerrado', ESTADOS, true)).toEqual([]);
   });
 
   it('técnico/jefe/admin ven toda la FSM', () => {
     for (const rol of ['tecnico', 'jefe', 'administrador'] as const) {
-      const next = nextEstadosParaRol(rol, 'abierto', ESTADOS);
+      const next = nextEstadosParaRol(rol, 'abierto', ESTADOS, true);
       expect(next).toContain('en_proceso');
-      expect(nextEstadosParaRol(rol, 'en_proceso', ESTADOS)).toContain('solucionado');
+      expect(nextEstadosParaRol(rol, 'en_proceso', ESTADOS, true)).toContain('solucionado');
     }
   });
 });

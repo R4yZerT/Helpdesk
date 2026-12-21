@@ -1,3 +1,4 @@
+import type { PrediccionCategoria } from './ia.js';
 // RF-06/08/09 — Tipos, validación, listado paginado y detalle paralelo (Calidad: Performance/Seguridad/Usabilidad)
 import type { EstadoTicket, PrioridadTicket } from './types.js';
 import { getPrioridadPorSubcategoria } from './types.js';
@@ -289,15 +290,14 @@ export async function fetchMesas(client: SupabaseClient): Promise<Mesa[]> {
 export async function createTicket(
   client: SupabaseClient,
   input: CreateTicketInput,
-  opts?: { id?: string },
+  opts: {
+    idempotencyKey: string;
+    sugerencia?: Pick<PrediccionCategoria, 'categoriaId' | 'mesaId' | 'confianza' | 'fuente'> | null;
+  },
 ): Promise<{ id: string; numero: number }> {
   const errs = validateCreateTicket(input);
   if (Object.keys(errs).length) throw new Error(Object.values(errs)[0]);
-  let usuario_id: string | null = null;
-  try {
-    const { data } = await client.auth.getUser();
-    usuario_id = data.user?.id ?? null;
-  } catch { /* trigger suple */ }
+  if (!opts?.idempotencyKey) throw new Error('Se requiere la clave de creación');
   // RF-06: prioridad bloqueada por categoría — no se confía en el input del cliente.
   // Se lee la subcategoría viva por ID y se mapea por nombre (estable ante seeds/migraciones).
   let prioridadFinal: PrioridadTicket = 'media';
@@ -306,17 +306,23 @@ export async function createTicket(
     const sub = (catRow as { subcategoria?: unknown } | null)?.subcategoria;
     if (typeof sub === 'string' && sub.trim()) prioridadFinal = getPrioridadPorSubcategoria(sub);
   } catch { /* sin catálogo: fallback 'media' */ }
-  const payload: Record<string, unknown> = {
-    categoria_id: input.categoriaId,
-    asunto: input.asunto.trim(),
-    descripcion: input.descripcion.trim(),
-    prioridad: prioridadFinal,
-    estado: 'abierto',
-    mesa_id: input.mesaId,
-    ...(usuario_id ? { usuario_id } : {}),
-    ...(opts?.id ? { id: opts.id } : {}),
-  };
-  const { data, error } = await client.from('tickets').insert(payload).select('id,numero').single();
+  const { data, error } = await client.rpc('create_ticket_once', {
+    p_clave: opts.idempotencyKey,
+    p_categoria_id: input.categoriaId,
+    p_mesa_id: input.mesaId,
+    p_asunto: input.asunto.trim(),
+    p_descripcion: input.descripcion.trim(),
+    p_prioridad: prioridadFinal,
+    ...(opts.sugerencia ? {
+      p_sugerido_categoria_id: opts.sugerencia.categoriaId,
+      p_sugerido_mesa_id: opts.sugerencia.mesaId,
+      p_confianza: opts.sugerencia.confianza,
+      p_fuente: opts.sugerencia.fuente,
+    } : {}),
+  }).single();
+  if (error?.code === 'PT409') {
+    throw new Error('Ya se creó un ticket con los datos de tu envío anterior. Revisa Mis solicitudes.');
+  }
   if (error) throw new Error(error.message);
   return data as { id: string; numero: number };
 }
@@ -503,7 +509,7 @@ export async function addComentario(
 }
 
 
-// RF-10 — Editar/cancelar propia mientras no asignada (RLS refuerza)
+// RF-10 — Editar la propia sin asignar; cancelar la propia mientras esté abierta
 // RF-11 — solucion_aplicada + fechaResolucion
 
 export type UpdateTicketInput = {
@@ -554,12 +560,13 @@ export async function updateTicket(client: SupabaseClient, ticketId: string, pat
 
 export async function cancelTicket(client: SupabaseClient, ticketId: string): Promise<Ticket> {
   if (!ticketId) throw new Error('ticketId requerido');
-  const { data, error } = await client.from('tickets').update({ estado: 'cerrado' }).eq('id', ticketId).select('id,numero,usuario_id,mesa_id,categoria_id,asunto,descripcion,prioridad,estado,tecnico_asignado_id,fecha_resolucion,solucion_aplicada,creado_en,actualizado_en,sla_vence_en').single();
+  const { data, error } = await client.from('tickets').update({ estado: 'cerrado' }).eq('id', ticketId).eq('estado', 'abierto').select('id,numero,usuario_id,mesa_id,categoria_id,asunto,descripcion,prioridad,estado,tecnico_asignado_id,fecha_resolucion,solucion_aplicada,creado_en,actualizado_en,sla_vence_en').maybeSingle();
   if (error) {
     const m = error.message;
     if (/row-level security|policy/i.test(m)) throw new Error('No puedes cancelar este ticket');
     throw new Error(m);
   }
+  if (!data) throw new Error('No se pudo cancelar. El ticket debe seguir abierto y ser tuyo.');
   return mapTicket(data as unknown as Record<string, unknown>);
 }
 
@@ -581,7 +588,7 @@ export async function transitionTicket(
   client: SupabaseClient,
   ticketId: string,
   nuevoEstado: EstadoTicket,
-  opts?: { solucionAplicada?: string; comentario?: string; onError?: (e: unknown) => void },
+  opts?: { estadoEsperado?: EstadoTicket; solucionAplicada?: string; comentario?: string; onError?: (e: unknown) => void },
 ): Promise<Ticket> {
   if (!ticketId) throw new Error('ticketId requerido');
   if (!isEstadoTicket(nuevoEstado)) throw new Error('Estado inválido');
@@ -600,17 +607,23 @@ export async function transitionTicket(
   const cur = await client.from('tickets').select('estado').eq('id', ticketId).single();
   if (cur.error) throw new Error(cur.error.message);
   const actual = cur.data.estado as EstadoTicket;
+  if (opts?.estadoEsperado && actual !== opts.estadoEsperado) {
+    throw new Error('El ticket cambió de estado. Recarga e inténtalo de nuevo.');
+  }
   if (!canTransition(actual, nuevoEstado)) {
     throw new Error(`Transición no permitida: ${actual} → ${nuevoEstado}`);
   }
   const payload: Record<string, unknown> = { estado: nuevoEstado };
-  if (opts?.solucionAplicada !== undefined) payload.solucion_aplicada = opts.solucionAplicada.trim() || null;
+  const esReapertura = actual === 'cerrado' && nuevoEstado === 'devuelto';
+  if (!esReapertura && opts?.solucionAplicada !== undefined) {
+    payload.solucion_aplicada = opts.solucionAplicada.trim() || null;
+  }
   // QA-H4 — update condicional anti-TOCTOU: si otro técnico cambió el estado
   // entre la lectura y el update, esto afecta 0 filas en vez de pisarlo.
   const { data, error } = await client.from('tickets').update(payload).eq('id', ticketId).eq('estado', actual).select('id,numero,usuario_id,mesa_id,categoria_id,asunto,descripcion,prioridad,estado,tecnico_asignado_id,fecha_resolucion,solucion_aplicada,creado_en,actualizado_en,sla_vence_en').maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error('El ticket cambió de estado mientras lo editabas. Recarga e inténtalo de nuevo.');
-  if (opts?.comentario?.trim()) {
+  if (!esReapertura && opts?.comentario?.trim()) {
     try { await addComentario(client, ticketId, opts.comentario.trim()); } catch (e) { opts.onError?.(e); }
   }
   return mapTicket(data as unknown as Record<string, unknown>);
@@ -639,30 +652,14 @@ export async function reassignTicket(
 ): Promise<Ticket> {
   if (!ticketId) throw new Error('ticketId requerido');
   if (patch.tecnicoId === undefined && patch.mesaId === undefined) throw new Error('Nada que reasignar');
-  const payload: Record<string, unknown> = {};
-  if (patch.tecnicoId !== undefined) payload.tecnico_asignado_id = patch.tecnicoId;
-  if (patch.mesaId !== undefined) {
-    if (patch.mesaId !== null && (!Number.isInteger(patch.mesaId) || patch.mesaId <= 0)) throw new Error('Mesa inválida');
-    payload.mesa_id = patch.mesaId;
+  if (patch.mesaId !== undefined && (!Number.isInteger(patch.mesaId) || (patch.mesaId ?? 0) <= 0)) {
+    throw new Error('Mesa inválida');
   }
-  // QA-H6 — validar destino antes de mutar: rol técnico, activo y de la mesa
-  // destino (la mesa nueva si se cambia a la vez, si no la actual del ticket).
-  if (patch.tecnicoId) {
-    const [perfilRes, ticketRes] = await Promise.all([
-      client.from('profiles').select('id,rol,activo,mesa_id').eq('id', patch.tecnicoId).maybeSingle(),
-      patch.mesaId === undefined
-        ? client.from('tickets').select('mesa_id').eq('id', ticketId).single()
-        : Promise.resolve({ data: { mesa_id: patch.mesaId }, error: null }),
-    ]);
-    if (perfilRes.error) throw new Error(perfilRes.error.message);
-    if (ticketRes.error) throw new Error(ticketRes.error.message);
-    const p = perfilRes.data as unknown as { id: string; rol: string | null; activo: boolean | null; mesa_id: number | null } | null;
-    validarDestinoReasignacion(
-      p ? { id: p.id, rol: p.rol, activo: p.activo, mesaId: p.mesa_id } : null,
-      (ticketRes.data as unknown as { mesa_id: number }).mesa_id,
-    );
-  }
-  const { data, error } = await client.from('tickets').update(payload).eq('id', ticketId).select('id,numero,usuario_id,mesa_id,categoria_id,asunto,descripcion,prioridad,estado,tecnico_asignado_id,fecha_resolucion,solucion_aplicada,creado_en,actualizado_en,sla_vence_en').single();
+  const { data, error } = await client.rpc('reassign_ticket', {
+    p_ticket_id: ticketId,
+    p_tecnico_id: patch.tecnicoId ?? null,
+    p_mesa_id: patch.mesaId ?? null,
+  });
   if (error) throw new Error(error.message);
   return mapTicket(data as unknown as Record<string, unknown>);
 }

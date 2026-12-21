@@ -11,15 +11,17 @@ export const ESTADOS_SOLICITANTE_CIERRE: readonly EstadoTicket[] = ['cerrado', '
 /**
  * Siguientes estados visibles según rol.
  * Solicitante (usuario): confirmar/devolver una solución o reabrir su ticket cerrado.
- * Técnico/jefe/administrador: toda la FSM.
+ * Para reabrir, el perfil debe corresponder al solicitante del ticket.
  */
 export function nextEstadosParaRol(
   rol: RolUsuario | null | undefined,
   estadoActual: EstadoTicket,
   todos: readonly EstadoTicket[],
+  esSolicitanteDelTicket: boolean,
 ): EstadoTicket[] {
+  if (!rol) return [];
+  if (estadoActual === 'cerrado') return esSolicitanteDelTicket ? ['devuelto'] : [];
   if (rol === 'usuario') {
-    if (estadoActual === 'cerrado') return ['devuelto'];
     if (estadoActual !== 'solucionado') return [];
     return (todos as EstadoTicket[]).filter(
       (e) => e === 'cerrado' || e === 'devuelto',

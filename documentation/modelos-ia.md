@@ -116,25 +116,32 @@ No hay Edge Function de clasificación: la llamada va del cliente a BETO
 
 ### Loop de validación técnica (cierre RF-22: telemetría modelo-vs-reglas)
 
-La fuente ya se persiste por ticket en `ticket_ia_feedback`
-(migración `20261017000000`):
+El historial de clasificación se guarda en `ticket_ia_feedback`, con una
+fila por ticket.
 
-- **Crear:** `CreateTicketScreen` (web/móvil) guarda lo sugerido vía
-  `registrarSugerenciaIa` (`shared/src/ia-feedback.ts`); el trigger
-  `trg_tickets_crear_ia_feedback` crea la fila `pendiente` al insertar.
+- **Crear.** Web y móvil envían la sugerencia disponible para el texto del
+  formulario junto con la clave del envío a `create_ticket_once`. En la
+  misma transacción PostgreSQL crea el ticket y completa su fila
+  `pendiente` con la fuente, la confianza, la categoría y la mesa sugerida.
+  Al reintentar, devuelve el ticket original y conserva la primera
+  sugerencia comprometida, incluso si el cliente recalculó la predicción.
+  Véanse las [pruebas locales](../supabase/README.md#persistencia-transaccional-de-sugerencias-ia-rf-22).
 - **Validar:** `IaValidationCard` (`shared/src/ui/ticket/IaValidationCard.tsx`)
-  en `DetalleTecnicoScreen` (web/móvil). El técnico confirma
-  (`confirmarClasificacion`) o reclasifica mesa+categoría obligatorias
-  (`corregirClasificacion`). Solo técnico asignado, jefe o admin
-  (`puede_validar_ia` + RLS). Sin respuesta queda `pendiente` y NO entrena.
+  en `DetalleTecnicoScreen` (web/móvil). El técnico asignado y activo
+  confirma una sugerencia coincidente o indica la mesa y la categoría
+  correctas. `validate_ticket_ai_feedback` guarda la decisión y cualquier
+  reclasificación dentro de la misma transacción. Cuando cambia la mesa,
+  el ticket queda en la cola de destino sin técnico asignado. Sin respuesta
+  queda `pendiente` y se excluye del entrenamiento.
 - **Dataset:** vista `dataset_entrenamiento_ia` (solo `confirmada`/`corregida`)
-  + `python ml/src/export_dataset_validado.py` → CSV para reentrenamiento.
+  + `python ml/src/export_dataset_validado.py` → CSV paginado por `ticket_id`,
+  con una fila por ticket y acceso reservado a `service_role`.
   `esAptoEntrenamiento` es la guarda en cliente. Tests en
-  `shared/src/ia-feedback.test.ts` (21 files / 188 tests en shared).
+  `shared/src/ia-feedback.test.ts`.
 - **Métricas:** vista `metricas_ia_feedback` (migración `20261019000000`):
   por fuente (`beto`/`reglas`/`manual`) total, pendientes, confirmadas,
   corregidas, `precision_validada` (confirmadas / validadas) y
-  `confianza_promedio`. Ambas vistas con `security_invoker = true`: el
+  `confianza_promedio`. La vista de métricas usa `security_invoker = true`: el
   jefe/admin ve el agregado global; el técnico solo el de sus tickets
   (RLS del consultante). Tarjeta `PrecisionIa` en el Dashboard del jefe
   (web/móvil) vía `getMetricasIaFeedback` (`shared/src/dashboard.ts`).
