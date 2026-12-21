@@ -506,13 +506,14 @@ select ok(
 select set_config('request.jwt.claim.sub', other_user_id::text, true)
 from workflow_fixture;
 set local role authenticated;
-select lives_ok(
+select throws_ok(
   format(
     'insert into public.tickets (usuario_id, mesa_id, categoria_id, asunto, descripcion, prioridad) values (%L, %s, %s, %L, %L, %L)',
     other_user_id, mesa_id, categoria_id, 'Histórico importado',
     'Ticket histórico de prueba para RF-26', 'media'
   ),
-  'el administrador activo conserva la importación histórica'
+  '42501', 'new row violates row-level security policy for table "tickets"',
+  'el administrador también debe usar la RPC para importar'
 ) from workflow_fixture;
 select throws_ok(
   format('select * from public.create_ticket_once(%L, %s, %s, %L, %L, %L)',
