@@ -7,13 +7,6 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export type FuenteIa = 'beto' | 'reglas' | 'manual' | 'desconocida';
 export type EstadoIa = 'pendiente' | 'confirmada' | 'corregida';
 
-export type SugerenciaIa = {
-  mesaId: number | null;
-  categoriaId: number | null;
-  confianza: number | null;
-  fuente: FuenteIa;
-};
-
 export type TicketIaFeedback = {
   ticketId: string;
   sugeridoMesaId: number | null;
@@ -72,78 +65,31 @@ export async function getIaFeedback(
   return mapRow(data as Record<string, unknown>);
 }
 
-// Guarda la sugerencia que vio el creador al crear el ticket.
-// No toca filas ya validadas (confirmada/corregida son inmutables).
-export async function registrarSugerenciaIa(
+async function validarClasificacion(
   client: SupabaseClient,
   ticketId: string,
-  sugerencia: SugerenciaIa,
-): Promise<void> {
-  const payload = {
-    ticket_id: ticketId,
-    sugerido_mesa_id: sugerencia.mesaId,
-    sugerido_categoria_id: sugerencia.categoriaId,
-    confianza: sugerencia.confianza,
-    fuente: sugerencia.fuente,
-  };
-  // Intento de update solo si sigue pendiente (o fila creada por trigger sin sugerencia).
-  const { data: actual } = await client
-    .from('ticket_ia_feedback')
-    .select('estado')
-    .eq('ticket_id', ticketId)
-    .maybeSingle();
-  const estadoActual = (actual as { estado?: unknown } | null)?.estado;
-  if (estadoActual === 'confirmada' || estadoActual === 'corregida') return;
-  if (actual) {
-    const { error } = await client
-      .from('ticket_ia_feedback')
-      .update(payload)
-      .eq('ticket_id', ticketId)
-      .eq('estado', 'pendiente');
-    if (error) throw new Error(error.message);
-    return;
-  }
-  const { error } = await client.from('ticket_ia_feedback').insert(payload);
-  if (error) throw new Error(error.message);
-}
-
-// El técnico confirma: la clasificación actual del ticket es correcta.
-// final_* = mesa/categoria actuales del ticket.
-export async function confirmarClasificacion(
-  client: SupabaseClient,
-  ticketId: string,
-  validadorId: string,
+  resultado: 'confirmada' | 'corregida',
+  final?: { mesaId: number; categoriaId: number },
 ): Promise<TicketIaFeedback> {
-  const { data: ticket, error: ticketError } = await client
-    .from('tickets')
-    .select('mesa_id,categoria_id')
-    .eq('id', ticketId)
-    .single();
-  if (ticketError) throw new Error(ticketError.message);
-  const row = ticket as { mesa_id: number | null; categoria_id: number | null };
-  const { data, error } = await client
-    .from('ticket_ia_feedback')
-    .update({
-      estado: 'confirmada',
-      final_mesa_id: row.mesa_id,
-      final_categoria_id: row.categoria_id,
-      validado_por: validadorId,
-      validado_en: new Date().toISOString(),
-    })
-    .eq('ticket_id', ticketId)
-    .eq('estado', 'pendiente')
-    .select('*')
-    .single();
+  const { data, error } = await client.rpc('validate_ticket_ai_feedback', {
+    p_ticket_id: ticketId,
+    p_resultado: resultado,
+    ...(final ? { p_mesa_id: final.mesaId, p_categoria_id: final.categoriaId } : {}),
+  });
   if (error) throw new Error(error.message);
   return mapRow(data as Record<string, unknown>);
 }
 
-// El técnico corrige: reclasifica mesa/categoría (obligatorio) y marca corregida.
-// Actualiza el ticket y el feedback en orden (ticket primero para que el CHECK pase).
+export function confirmarClasificacion(
+  client: SupabaseClient,
+  ticketId: string,
+): Promise<TicketIaFeedback> {
+  return validarClasificacion(client, ticketId, 'confirmada');
+}
+
 export async function corregirClasificacion(
   client: SupabaseClient,
   ticketId: string,
-  validadorId: string,
   final: { mesaId: number; categoriaId: number },
 ): Promise<TicketIaFeedback> {
   if (!Number.isInteger(final.mesaId) || final.mesaId <= 0) {
@@ -152,24 +98,5 @@ export async function corregirClasificacion(
   if (!Number.isInteger(final.categoriaId) || final.categoriaId <= 0) {
     throw new Error('Selecciona la categoría correcta');
   }
-  const { error: ticketError } = await client
-    .from('tickets')
-    .update({ mesa_id: final.mesaId, categoria_id: final.categoriaId })
-    .eq('id', ticketId);
-  if (ticketError) throw new Error(ticketError.message);
-  const { data, error } = await client
-    .from('ticket_ia_feedback')
-    .update({
-      estado: 'corregida',
-      final_mesa_id: final.mesaId,
-      final_categoria_id: final.categoriaId,
-      validado_por: validadorId,
-      validado_en: new Date().toISOString(),
-    })
-    .eq('ticket_id', ticketId)
-    .eq('estado', 'pendiente')
-    .select('*')
-    .single();
-  if (error) throw new Error(error.message);
-  return mapRow(data as Record<string, unknown>);
+  return validarClasificacion(client, ticketId, 'corregida', final);
 }

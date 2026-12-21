@@ -1,6 +1,7 @@
 // RF-06 — Crear solicitud: descripción primero → IA sugiere dependencia + categoría → prioridad bloqueada
 // La asignación del técnico se realiza de forma automática en la base de datos.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getRandomValues } from 'expo-crypto';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import {
   createTicket,
@@ -12,7 +13,6 @@ import {
   getPrioridadPorCategoria,
   resolverMesaId,
   predecirCategoria,
-  registrarSugerenciaIa,
   type CreateTicketInput,
   type PrediccionCategoria,
   type Mesa,
@@ -23,6 +23,15 @@ import { Card, Badge, Divider, FeedbackModal, FilterDropdown } from '@helpdesk/s
 import { supabase } from '../../lib/supabase';
 import { reportError } from '../../lib/sentry';
 
+// getRandomValues is also available when this web app is served over HTTP.
+function createRequestId(): string {
+  const bytes = getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
 export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () => void; navigate: (s: string) => void } }) {
   const { width } = useWindowDimensions();
   const isWide = width >= 700;
@@ -30,6 +39,8 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
   const [mesas, setMesas] = useState<Mesa[]>([]);
   const [loadingCats, setLoadingCats] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const submitInFlightRef = useRef(false);
+  const creationAttemptRef = useRef<{ key: string; confirmed: boolean } | null>(null);
 
   const [form, setForm] = useState<CreateTicketInput>({
     categoriaId: 0,
@@ -41,6 +52,7 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
   const [errors, setErrors] = useState<Partial<Record<keyof CreateTicketInput, string>>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [sugerencia, setSugerencia] = useState<PrediccionCategoria | null>(null);
+  const textoSugeridoRef = useRef<string | null>(null);
   const [iaLoading, setIaLoading] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Si el usuario elige dependencia/categoría manualmente, la IA no debe sobrescribir.
@@ -87,6 +99,7 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
       void (async () => {
         const res = await predecirCategoria(texto, { categorias, mesas });
         if (cancelado) return;
+        textoSugeridoRef.current = texto;
         setSugerencia(res);
         setIaLoading(false);
         if (res && !eleccionManualRef.current) {
@@ -145,6 +158,7 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
   };
 
   const onSubmit = async () => {
+    if (submitInFlightRef.current || creationAttemptRef.current?.confirmed) return;
     setSubmitError(null);
     const errs = validateCreateTicket(form);
     setErrors(errs);
@@ -153,24 +167,18 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
       setSubmitError(Object.values(errs)[0] ?? 'Revisa los campos marcados');
       return;
     }
+    submitInFlightRef.current = true;
     setSubmitting(true);
     try {
+      const attempt = creationAttemptRef.current ??= { key: createRequestId(), confirmed: false };
+      const texto = `${form.asunto} ${form.descripcion}`.trim();
+      const sugerenciaDelEnvio = textoSugeridoRef.current === texto ? sugerencia : null;
       const { data: { user } } = await supabase.auth.getUser();
-      const res = await createTicket(supabase, form);
-      // Guarda la sugerencia IA vista al crear — el trigger crea la fila pendiente,
-      // aquí se completa con mesa/categoría sugeridas para el loop de validación.
-      try {
-        if (sugerencia) {
-          await registrarSugerenciaIa(supabase, res.id, {
-            mesaId: sugerencia.mesaId ?? null,
-            categoriaId: sugerencia.categoriaId ?? null,
-            confianza: sugerencia.confianza ?? null,
-            fuente: sugerencia.fuente === 'beto' ? 'beto' : 'reglas',
-          });
-        }
-      } catch (fbErr) {
-        reportError(fbErr, { flujo: 'crear-feedback-ia' });
-      }
+      const res = await createTicket(supabase, form, {
+        idempotencyKey: attempt.key,
+        sugerencia: sugerenciaDelEnvio,
+      });
+      attempt.confirmed = true;
       // Subir adjuntos si hay (RF-07) — ticket ya creado, informar fallos sin revertir
       const adjuntosFailed: string[] = [];
       if (adjuntos.length) {
@@ -196,13 +204,6 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
           title: adjuntosFailed.length === adjuntos.length ? 'Ticket creado — adjuntos fallaron' : 'Solicitud creada — algunos adjuntos fallaron',
           message: msg,
         });
-        // limpiar formulario pero dejar visible el error de adjuntos
-        setForm({ categoriaId: 0, asunto: '', descripcion: '', prioridad: 'media', mesaId: null });
-        setAdjuntos([]);
-        setErrors({});
-        setTouched({});
-        setSugerencia(null);
-        eleccionManualRef.current = false;
         return;
       }
       setFeedback({
@@ -211,12 +212,6 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
         title: 'Solicitud creada',
         message: `Ticket #${res.numero} creado correctamente · Prioridad ${form.prioridad} · Mesa ${mesas.find(m => m.id === form.mesaId)?.nombre ?? form.mesaId}`,
         onOk: () => {
-          setForm({ categoriaId: 0, asunto: '', descripcion: '', prioridad: 'media', mesaId: null });
-          setAdjuntos([]);
-          setErrors({});
-          setTouched({});
-          setSugerencia(null);
-          eleccionManualRef.current = false;
           setFeedback((f) => ({ ...f, visible: false }));
           navigation?.goBack?.();
         },
@@ -227,6 +222,16 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
       setSubmitError(msg);
       setFeedback({ visible: true, variant: 'error', title: 'Error al crear solicitud', message: msg });
     } finally {
+      if (creationAttemptRef.current?.confirmed) {
+        creationAttemptRef.current = null;
+        setForm({ categoriaId: 0, asunto: '', descripcion: '', prioridad: 'media', mesaId: null });
+        setAdjuntos([]);
+        setErrors({});
+        setTouched({});
+        setSugerencia(null);
+        eleccionManualRef.current = false;
+      }
+      submitInFlightRef.current = false;
       setSubmitting(false);
     }
   };

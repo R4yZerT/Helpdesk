@@ -10,6 +10,7 @@ const A = '22222222-2222-4222-8222-222222222222'; // técnico asignado
 const B = '33333333-3333-4333-8333-333333333333'; // técnico ajeno
 const T0 = 'a0000000-0000-4000-8000-000000000001'; // abierto, sin técnico
 const T1 = 'a0000000-0000-4000-8000-000000000002'; // abierto, asignado a A
+const T2 = 'a0000000-0000-4000-8000-000000000003'; // abierto, asignado a A
 const T9 = 'a0000000-0000-4000-8000-000000000099'; // inexistente (deny storage)
 
 let db: PGlite;
@@ -53,6 +54,11 @@ beforeAll(async () => {
   await db.exec(leer('../../supabase/migrations/20261018000001_tecnico_update_inmutables.sql'));
   await db.exec(leer('../../supabase/migrations/20261024000000_fix_tecnico_update_recursion.sql'));
   await db.exec(leer('../../supabase/migrations/20261018000000_storage_adjuntos_por_ticket.sql'));
+  await db.exec(leer('../../supabase/migrations/20261018000002_tickets_prioridad_peso.sql'));
+  await db.exec(leer('../../supabase/migrations/20261022000000_tickets_fulltext_search.sql'));
+  await db.exec(leer('../../supabase/migrations/20261113154258_requester_reopen_and_ticket_satisfaction.sql'));
+  await db.exec(leer('../../supabase/migrations/20261117120000_cancelacion_solicitante_abierto.sql'));
+  await db.exec(leer('../../supabase/migrations/20261218202903_enforce_requester_cancellation.sql'));
   // La plataforma Supabase otorga privilegios a authenticated fuera de migraciones;
   // en PGlite se replican para que RLS (no los grants) decida.
   await db.exec(`
@@ -67,7 +73,7 @@ beforeAll(async () => {
   `);
   // Semillas (superusuario, sin RLS)
   await db.exec(`insert into auth.users (id) values ('${E}'), ('${A}'), ('${B}');`);
-  await db.exec(`insert into public.mesas (nombre) values ('Mesa 1');`);
+  await db.exec(`insert into public.mesas (nombre) values ('Mesa 1'), ('Mesa 2');`);
   await db.exec(`
     insert into public.profiles (id, full_name, rol) values
     ('${E}', 'Empleado', 'empleado'),
@@ -81,9 +87,10 @@ beforeAll(async () => {
   await db.exec(`
     insert into public.tickets (id, usuario_id, mesa_id, categoria_id, asunto, descripcion) values
     ('${T0}', '${E}', 1, ${cat}, 'Asunto inicial ticket', 'Descripcion inicial del ticket sin tecnico'),
-    ('${T1}', '${E}', 1, ${cat}, 'Asunto asignado ticket', 'Descripcion asignada del ticket para tecnico');
+    ('${T1}', '${E}', 1, ${cat}, 'Asunto asignado ticket', 'Descripcion asignada del ticket para tecnico'),
+    ('${T2}', '${E}', 1, ${cat}, 'Segundo asunto asignado', 'Descripcion del segundo ticket');
   `);
-  await db.exec(`update public.tickets set tecnico_asignado_id = '${A}' where id = '${T1}';`);
+  await db.exec(`update public.tickets set tecnico_asignado_id = '${A}' where id in ('${T1}', '${T2}');`);
   await db.exec('set role authenticated;');
 }, 60000);
 
@@ -111,9 +118,21 @@ describe('rls-cancel con RLS real', () => {
     expect(await afectados(`update public.tickets set estado = 'cerrado' where id = '${T0}';`)).toBe(1);
   });
 
-  it('dueño no cancela con técnico asignado (0 filas)', async () => {
+  it('conserva la mesa cuando el solicitante cancela', async () => {
     await como(E);
-    expect(await afectados(`update public.tickets set estado = 'cerrado' where id = '${T1}';`)).toBe(0);
+    await expect(filas(`update public.tickets set estado = 'cerrado', mesa_id = 2 where id = '${T2}';`))
+      .rejects.toMatchObject({ code: '42501' });
+    expect(await filas(`select estado, mesa_id from public.tickets where id = '${T2}';`))
+      .toEqual([{ estado: 'abierto', mesa_id: 1 }]);
+  });
+
+  it('el dueño cancela el ticket abierto asignado y conserva el historial', async () => {
+    await como(E);
+    expect(await filas(`update public.tickets set estado = 'cerrado' where id = '${T2}'
+      returning estado, tecnico_asignado_id, fecha_resolucion;`))
+      .toEqual([{ estado: 'cerrado', tecnico_asignado_id: A, fecha_resolucion: null }]);
+    expect(await filas(`select estado_nuevo from public.ticket_estados
+      where ticket_id = '${T2}' and tipo_evento = 'estado';`)).toEqual([{ estado_nuevo: 'cerrado' }]);
   });
 });
 

@@ -23,6 +23,7 @@
     "@sentry/react": "^10.75.2",
     "@supabase/supabase-js": "^2.112.3",
     "expo": "~57.0.19",
+    "expo-crypto": "~57.0.2",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "react": "19.2.3",

@@ -18,20 +18,46 @@ import json
 import csv
 
 
+COLUMNS = [
+    "ticket_id", "asunto", "descripcion", "mesa_id", "categoria_id",
+    "mesa_nombre", "categoria_nombre", "fuente", "confianza",
+    "estado", "fue_corregida", "validado_en",
+]
+
+
 def fetch_rows(base_url: str, service_key: str) -> list:
-    params = urllib.parse.urlencode({
-        "select": "ticket_id,asunto,descripcion,mesa_id,categoria_id,mesa_nombre,categoria_nombre,fuente,confianza,estado,fue_corregida,validado_en",
-        "order": "validado_en.asc",
-        "limit": "10000",
-    })
-    url = f"{base_url.rstrip('/')}/rest/v1/dataset_entrenamiento_ia?{params}"
-    req = urllib.request.Request(url, headers={
+    endpoint = f"{base_url.rstrip('/')}/rest/v1/dataset_entrenamiento_ia"
+    headers = {
         "apikey": service_key,
         "Authorization": f"Bearer {service_key}",
         "Accept": "application/json",
-    })
-    with urllib.request.urlopen(req, timeout=60) as res:
-        return json.loads(res.read().decode("utf-8"))
+    }
+    params = {
+        "select": ",".join(COLUMNS),
+        "estado": "in.(confirmada,corregida)",
+        "order": "ticket_id.asc",
+        "limit": "500",
+    }
+    rows = []
+    last_ticket_id = ""
+    while True:
+        req = urllib.request.Request(
+            f"{endpoint}?{urllib.parse.urlencode(params)}", headers=headers
+        )
+        with urllib.request.urlopen(req, timeout=60) as res:
+            page = json.load(res)
+        if not isinstance(page, list):
+            raise ValueError("Respuesta inesperada del dataset validado")
+        if not page:
+            return rows
+        for row in page:
+            ticket_id = row["ticket_id"]
+            if ticket_id <= last_ticket_id or row["estado"] not in ("confirmada", "corregida"):
+                raise ValueError("El dataset contiene un ticket repetido, fuera de orden o sin validar")
+            last_ticket_id = ticket_id
+        rows.extend(page)
+        # PostgREST puede limitar las filas por debajo del tamaño solicitado.
+        params["ticket_id"] = f"gt.{last_ticket_id}"
 
 
 def main() -> int:
@@ -47,11 +73,8 @@ def main() -> int:
     print(f"Filas validadas: {len(rows)} (solo confirmada/corregida)")
     out = args.output
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
-    cols = ["ticket_id", "asunto", "descripcion", "mesa_id", "categoria_id",
-            "mesa_nombre", "categoria_nombre", "fuente", "confianza",
-            "estado", "fue_corregida", "validado_en"]
     with open(out, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
+        w = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
     print(f"Dataset escrito en {out}")

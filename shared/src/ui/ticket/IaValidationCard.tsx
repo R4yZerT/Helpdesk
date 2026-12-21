@@ -58,7 +58,7 @@ export function IaValidationCard({ supabase, ticketId, ticketMesaId, ticketCateg
   // No presentar como IA una clasificación manual o de origen desconocido.
   if (!(fb.fuente in FUENTE_LABEL)) return null;
   // El trigger crea una fila vacía por ticket: sin sugerencia no hay nada que validar.
-  const haySugerencia = fb.sugeridoCategoriaId != null && fb.sugeridoMesaId != null;
+  const haySugerencia = fb.sugeridoCategoriaId != null;
   if (!haySugerencia) return null;
 
   const mesaSug = mesas.find((m) => m.id === fb.sugeridoMesaId)?.nombre ?? 'No disponible';
@@ -70,11 +70,14 @@ export function IaValidationCard({ supabase, ticketId, ticketMesaId, ticketCateg
   const catActual = categorias.find((c) => c.id === ticketCategoriaId);
   const catActualLabel = catActual ? `${catActual.dominio} · ${catActual.subcategoria}` : 'No disponible';
 
+  const coincideConSugerencia = ticketCategoriaId === fb.sugeridoCategoriaId &&
+    (fb.sugeridoMesaId === null || ticketMesaId === fb.sugeridoMesaId);
+
   const onSi = async () => {
     setSaving(true);
     setError(null);
     try {
-      const r = await confirmarClasificacion(supabase, ticketId, validadorId);
+      const r = await confirmarClasificacion(supabase, ticketId);
       setFb(r);
       onValidated?.(r);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setSaving(false); }
@@ -88,7 +91,7 @@ export function IaValidationCard({ supabase, ticketId, ticketMesaId, ticketCateg
     setSaving(true);
     setError(null);
     try {
-      const r = await corregirClasificacion(supabase, ticketId, validadorId, { mesaId: Number(nuevaMesa), categoriaId: Number(nuevaCategoria) });
+      const r = await corregirClasificacion(supabase, ticketId, { mesaId: Number(nuevaMesa), categoriaId: Number(nuevaCategoria) });
       setFb(r);
       onValidated?.(r);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setSaving(false); }
@@ -119,9 +122,12 @@ export function IaValidationCard({ supabase, ticketId, ticketMesaId, ticketCateg
           <Text style={s.detail}>Dependencia: {mesaActual}</Text>
         </View>
       </View>
+      {!coincideConSugerencia && !modoCorregir ? (
+        <Text style={s.detail}>La clasificación actual difiere de la sugerencia. Registra una corrección.</Text>
+      ) : null}
       {!modoCorregir ? (
         <View style={s.row}>
-          <Pressable onPress={onSi} disabled={saving} style={[s.btn, s.btnYes]} accessibilityRole="button" accessibilityLabel="Sí, clasificación correcta">
+          <Pressable onPress={onSi} disabled={saving || !coincideConSugerencia} style={[s.btn, s.btnYes, !coincideConSugerencia && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel="Sí, clasificación correcta">
             <Text style={s.btnYesText}>{saving ? 'Guardando…' : 'Sí, está bien'}</Text>
           </Pressable>
           <Pressable onPress={() => setModoCorregir(true)} disabled={saving} style={[s.btn, s.btnNo]} accessibilityRole="button" accessibilityLabel="No, reclasificar">

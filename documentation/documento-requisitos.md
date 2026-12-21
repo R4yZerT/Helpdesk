@@ -42,11 +42,11 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 
 | ID | Requisito | Prio |
 |---|---|---|
-| RF-06 | Crear solicitud de mesa de ayuda (categoría, asunto, descripción, prioridad, dependencia) | M |
+| RF-06 | Crear solicitud de mesa de ayuda (categoría, asunto, descripción, prioridad, dependencia). Los reintentos con la misma clave del solicitante y los mismos datos de la solicitud devuelven el ticket original. | M |
 | RF-07 | Adjuntar imágenes/documentos a la solicitud | S |
 | RF-08 | Listado de "mis solicitudes" con estado, filtros y búsqueda | M |
 | RF-09 | Ver detalle de una solicitud con historial de estados y comentarios | M |
-| RF-10 | Editar una solicitud propia mientras no tenga técnico asignado, o cancelarla mientras siga **abierta** (la asignación es automática) | S |
+| RF-10 | Editar una solicitud propia abierta sin técnico asignado. Cancelar una solicitud propia mientras siga **abierta**, incluso si ya tiene técnico. La cancelación registra el historial y conserva la mesa y el técnico. El ticket cancelado queda sin fecha de resolución. | S |
 | RF-11 | Registro de **fecha/hora de resolución** y solución aplicada (dato clave para IA) | M |
 
 ### Módulo 3 — Flujo de trabajo del técnico
@@ -55,7 +55,7 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 |---|---|---|
 | RF-12 | Bandeja de tickets asignados al técnico con orden por prioridad/antigüedad | M |
 | RF-13 | Transiciones de estado con FSM validada (ver §9: matriz permitida, solución obligatoria, historial) | M |
-| RF-14 | Reasignar ticket a otro técnico o mesa | M |
+| RF-14 | Reasignar un ticket a otro técnico o mesa. Cuando se elige un técnico, debe tener rol técnico, estar activo y pertenecer a la mesa destino. Si se omite el técnico, el ticket queda en la cola de destino sin asignar. | M |
 | RF-15 | Comentarios internos (técnico ↔ usuario) visibles en el detalle | M |
 
 ### Módulo 4 — Dashboard del jefe (tiempo real)
@@ -73,7 +73,7 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 | RF-19 | Predecir picos de carga por hora/día/mes por mesa y dependencia | S |
 | RF-20 | Detectar patrones de demanda por categoría normalizada (usa la tabla maestra `ticket_categories`) | S |
 | RF-21 | Alertar anomalías: picos inusuales y tickets estancados (sin resolver > X días) | S |
-| RF-22 | Sugerencia automática de categoría/prioridad al crear ticket (modelo supervisado). Estado cierre: BETO-primero con fallback a reglas (`shared/src/ia.ts predecirCategoria`, fuente visible en UI web+móvil) + telemetría persistida por ticket en `ticket_ia_feedback` (fuente/confianza/sugerido) con validación del técnico (`IaValidationCard`: confirma o reclasifica; `dataset_entrenamiento_ia` + `ml/src/export_dataset_validado.py` solo con validados). Resta desplegar `ml/src/serve.py` + `EXPO_PUBLIC_BETO_URL`; sin eso opera solo con reglas | C |
+| RF-22 | Sugerencia automática de categoría/prioridad al crear ticket (modelo supervisado). Estado cierre: BETO-primero con fallback a reglas (`shared/src/ia.ts predecirCategoria`, fuente visible en UI web+móvil) + telemetría de la primera sugerencia persistida en la transacción de alta, con una sola fila por ticket en `ticket_ia_feedback` (fuente/confianza/sugerido) con validación del técnico asignado y activo (`IaValidationCard`: confirma una sugerencia coincidente o reclasifica dentro de la misma transacción; `dataset_entrenamiento_ia` + `ml/src/export_dataset_validado.py` solo con validados). Resta desplegar `ml/src/serve.py` + `EXPO_PUBLIC_BETO_URL`; sin eso opera solo con reglas | C |
 
 ### Módulo 6 — Notificaciones y catálogos
 
@@ -191,6 +191,13 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 
 > Refinamientos de RF-27/RF-28 surgidos de validación de UX con volumen alto de usuarios. Se mantienen 32 RF base; estas extensiones documentan el comportamiento esperado ya implementado.
 
+### RF-05 / RF-27 / RF-28 — Autorización de perfiles
+
+- El perfil de un alta ordinaria comienza con rol `usuario`. En un alta administrativa, la función Edge verifica que quien solicita el alta sea un administrador activo. Luego usa la API administrativa de Auth para suministrar el rol y la cédula.
+- El rol efectivo se consulta en `public.profiles`. Todas las cuentas empiezan con rol `usuario`. En el alta administrativa, la función Edge guarda el rol solicitado, la cédula y la mesa en el perfil antes de confirmar la cuenta en Auth. Véase la [validación HTTP local](../supabase/README.md#validación-http-local-de-perfiles).
+- Un usuario activo puede modificar su nombre, correo del perfil, teléfono y avatar. El cambio de correo en Auth mantiene su propio flujo de confirmación.
+- La gestión de roles, mesas, cédulas y estados de cuentas se reserva a administradores activos y operaciones de servidor autorizadas.
+
 ### RF-27.1 — Listado de usuarios en formato tabla
 
 | ID | Requisito | Prio | Estado |
@@ -281,7 +288,7 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 
 ### RF-13.1 — Estados y matriz de transiciones permitidas
 
-Estados: `abierto`, `en_proceso`, `programado`, `solucionado`, `devuelto`, `cerrado` (`cerrado` es terminal: sin salidas).
+Estados: `abierto`, `en_proceso`, `programado`, `solucionado`, `devuelto`, `cerrado`. Desde `cerrado`, solo el solicitante del ticket puede pasar a `devuelto`.
 
 | Desde \ Hacia | abierto | en_proceso | programado | solucionado | devuelto | cerrado |
 |---|---|---|---|---|---|---|
@@ -290,7 +297,7 @@ Estados: `abierto`, `en_proceso`, `programado`, `solucionado`, `devuelto`, `cerr
 | **programado** | ❌ | ✅ | — | ✅ | ❌ | ✅ |
 | **solucionado** | ❌ | ❌ | ❌ | — | ✅ | ✅ |
 | **devuelto** | ❌ | ✅ | ✅ | ❌ | — | ✅ |
-| **cerrado** | ❌ | ❌ | ❌ | ❌ | ❌ | — |
+| **cerrado** | ❌ | ❌ | ❌ | ❌ | ✅ Solo solicitante | — |
 
 ### RF-13.2 — Reglas de negocio
 
@@ -298,13 +305,14 @@ Estados: `abierto`, `en_proceso`, `programado`, `solucionado`, `devuelto`, `cerr
 |---|---|---|---|
 | RF-13.2 | Toda transición fuera de la matriz se rechaza fail-fast con error `Transición no permitida: {origen} → {destino}` antes de tocar la BD | M | Implementado |
 | RF-13.3 | `solucionado` y `cerrado` exigen **solución aplicada** de 5–5000 caracteres (dato clave para IA, RF-11); en el resto es opcional pero si se envía respeta los mismos límites | M | Implementado |
-| RF-13.4 | Roles: **técnico** (sus asignados), **jefe** y **administrador** pueden transicionar; el **usuario** solo puede cancelar su solicitud mientras esté `abierto` (RF-10) | M | Implementado |
+| RF-13.4 | Roles: **técnico** (sus asignados), **jefe** y **administrador** pueden transicionar; el solicitante puede confirmar un cierre o devolver una solución, cancelar mientras esté `abierto` (RF-10) y reabrir su propio ticket cerrado | M | Implementado |
 | RF-13.5 | Cada transición puede llevar un **comentario** opcional; si su guardado falla, la transición **no** se revierte (no bloquea) | S | Implementado |
-| RF-13.6 | Cada cambio inserta fila en `ticket_estados` (quién, cuándo, origen → destino); el detalle muestra el historial completo (RF-09) | M | Implementado |
+| RF-13.6 | PostgreSQL registra los cambios efectivos y autorizados de estado, técnico, mesa o categoría en la misma transacción. El autor proviene de la sesión que hizo el cambio. La API ofrece lectura del historial según el acceso al ticket (RF-09). | M | Implementado |
 
 ### RF-13.3 — Criterios de aceptación
 
 1. Intentar `cerrado → en_proceso` (o cualquier ❌ de la matriz) devuelve error y el ticket conserva su estado.
 2. Pasar a `solucionado` sin solución, o con menos de 5 caracteres, es rechazado con mensaje claro.
 3. Pasar a `solucionado` con solución válida actualiza `estado` + `solucion_aplicada` y crea la entrada de historial.
-4. La UI solo ofrece como destino los estados permitidos desde el estado actual (`canTransition`).
+4. La UI ofrece los estados permitidos y muestra la reapertura solo al solicitante del ticket.
+5. Solo el solicitante puede reabrir su ticket. La base conserva la solución, la asignación y los demás datos previos. Registra el cambio en el historial, actualiza la marca de modificación y limpia la fecha de resolución.

@@ -3,7 +3,6 @@ import { formatSlaRestante, slaEstadoLabel, slaEstadoTone } from './sla.js';
 import {
   corregirClasificacion,
   getIaFeedback,
-  registrarSugerenciaIa,
 } from './ia-feedback.js';
 import { downloadCsv, printDashboard } from './export.js';
 
@@ -95,81 +94,13 @@ describe('ia-feedback gaps getIaFeedback (líneas 65-72)', () => {
   });
 });
 
-describe('ia-feedback gaps registrarSugerenciaIa (líneas 97-107)', () => {
-  const sug = { mesaId: 11, categoriaId: 101, confianza: 0.8, fuente: 'reglas' as const };
-
-  it('hace update si la fila sigue pendiente (líneas 97-104)', async () => {
-    const updateEq2 = vi.fn(async () => ({ error: null }));
-    const updateEq1 = vi.fn(() => ({ eq: updateEq2 }));
-    const update = vi.fn(() => ({ eq: updateEq1 }));
-    const insert = vi.fn(() => {
-      throw new Error('no debería insertar');
-    });
-    const maybeSingle = vi.fn(async () => ({ data: { estado: 'pendiente' } }));
-    const eq = vi.fn(() => ({ maybeSingle }));
-    const select = vi.fn(() => ({ eq }));
-    // Primera llamada from() = lectura estado; segunda = update
-    const from = vi
-      .fn()
-      .mockImplementationOnce(() => ({ select }))
-      .mockImplementationOnce(() => ({ update }));
-    const client = { from, insert } as never;
-    await registrarSugerenciaIa(client, 't1', sug);
-    expect(update).toHaveBeenCalledOnce();
-    expect(updateEq2).toHaveBeenCalledOnce();
-  });
-
-  it('lanza si el update falla (línea 103)', async () => {
-    const updateEq2 = vi.fn(async () => ({ error: { message: 'upd-fail' } }));
-    const updateEq1 = vi.fn(() => ({ eq: updateEq2 }));
-    const update = vi.fn(() => ({ eq: updateEq1 }));
-    const maybeSingle = vi.fn(async () => ({ data: { estado: 'pendiente' } }));
-    const eq = vi.fn(() => ({ maybeSingle }));
-    const select = vi.fn(() => ({ eq }));
-    const from = vi
-      .fn()
-      .mockImplementationOnce(() => ({ select }))
-      .mockImplementationOnce(() => ({ update }));
-    const client = { from } as never;
-    await expect(registrarSugerenciaIa(client, 't1', sug)).rejects.toThrow('upd-fail');
-  });
-
-  it('hace insert si no hay fila (líneas 106-107)', async () => {
-    const insert = vi.fn(async () => ({ error: null }));
-    const maybeSingle = vi.fn(async () => ({ data: null }));
-    const eq = vi.fn(() => ({ maybeSingle }));
-    const select = vi.fn(() => ({ eq }));
-    const from = vi
-      .fn()
-      .mockImplementationOnce(() => ({ select }))
-      .mockImplementationOnce(() => ({ insert }));
-    const client = { from } as never;
-    await registrarSugerenciaIa(client, 't-new', sug);
-    expect(insert).toHaveBeenCalledOnce();
-    expect((insert.mock.calls as unknown[][])[0]?.[0]).toMatchObject({ ticket_id: 't-new' });
-  });
-
-  it('lanza si el insert falla (línea 107)', async () => {
-    const insert = vi.fn(async () => ({ error: { message: 'ins-fail' } }));
-    const maybeSingle = vi.fn(async () => ({ data: null }));
-    const eq = vi.fn(() => ({ maybeSingle }));
-    const select = vi.fn(() => ({ eq }));
-    const from = vi
-      .fn()
-      .mockImplementationOnce(() => ({ select }))
-      .mockImplementationOnce(() => ({ insert }));
-    const client = { from } as never;
-    await expect(registrarSugerenciaIa(client, 't-new', sug)).rejects.toThrow('ins-fail');
-  });
-});
-
 describe('ia-feedback gaps corregirClasificacion (línea 153)', () => {
   it('rechaza categoriaId inválido sin tocar BD', async () => {
     const from = vi.fn(() => {
       throw new Error('no debería consultar BD');
     });
     const client = { from } as never;
-    await expect(corregirClasificacion(client, 't1', 'u1', { mesaId: 5, categoriaId: 0 })).rejects.toThrow(
+    await expect(corregirClasificacion(client, 't1', { mesaId: 5, categoriaId: 0 })).rejects.toThrow(
       'categoría',
     );
     expect(from).not.toHaveBeenCalled();

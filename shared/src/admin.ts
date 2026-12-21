@@ -355,23 +355,31 @@ export async function createUser(
     }
   }
 
-  // Intento 2: auth.admin.createUser (solo si supabase client tiene service_role, ej: tests / supa local con key directa)
-  const adminAny = (supabase.auth as unknown as { admin?: { createUser: (p: unknown) => Promise<{ data: { user: { id: string } | null }; error: { message: string } | null }> } }).admin;
-  if (adminAny?.createUser) {
-    const { data, error } = await adminAny.createUser({
+  // Alternativa para clientes de servidor ya autorizados como service_role.
+  const admin = supabase.auth.admin;
+  if (admin?.createUser) {
+    const { data, error } = await admin.createUser({
       email: payload.email,
       password: payload.password,
-      email_confirm: true,
-      user_metadata: { full_name: payload.fullName, rol: mapRolToDb(payload.rol as RolUsuario), cedula: payload.cedula },
+      email_confirm: false,
+      user_metadata: { full_name: payload.fullName },
     });
     if (!error && data.user) {
-      const profPatch: Record<string, unknown> = {};
-      if (payload.mesaId !== null) profPatch.mesa_id = payload.mesaId;
-      profPatch.cedula = payload.cedula;
-      profPatch.email = payload.email;
-      const { error: upErr } = await supabase.from('profiles').update(profPatch).eq('id', data.user.id);
-      if (upErr) throw upErr;
-      return { id: data.user.id };
+      const id = data.user.id;
+      const { error: profileError } = await supabase.from('profiles')
+        .update({ rol: mapRolToDb(input.rol), cedula: payload.cedula, mesa_id: payload.mesaId })
+        .eq('id', id)
+        .select('id')
+        .single();
+      const confirmError = profileError
+        ? null
+        : (await admin.updateUserById(id, { email_confirm: true })).error;
+      if (profileError || confirmError) {
+        const { error: cleanupError } = await admin.deleteUser(id);
+        if (cleanupError) throw new Error('Alta incompleta. Requiere limpieza administrativa.');
+        throw profileError ?? confirmError;
+      }
+      return { id };
     }
     if (error && /not.*admin|service_role|unauthorized/i.test(error.message)) {
       throw new Error(`No autorizado para crear usuarios con anon key. Despliega Edge Function admin-create-user. Detalle: ${error.message}`);
