@@ -194,9 +194,8 @@ confirman en la misma transacción.
 
 La migración `20261221152111_require_idempotent_ticket_creation.sql`
 retira la política de inserción directa para solicitantes. Las altas
-normales deben usar `create_ticket_once`. La inserción directa desde
-sesiones de la aplicación queda reservada a administradores activos
-para la importación histórica (RF-26).
+normales deben usar `create_ticket_once`. La [importación histórica (RF-26)](#importación-transaccional-del-histórico-rf-26)
+usa su propia RPC.
 
 | Petición | Resultado |
 |---|---|
@@ -205,7 +204,7 @@ para la importación histórica (RF-26).
 | Misma clave con otro solicitante | Es una solicitud independiente. |
 | Error de base de datos al crear | Se revierte la reserva y el formulario puede reintentar con la misma clave. |
 | Inserción directa como solicitante o administrador inactivo | PostgREST devuelve HTTP 403. |
-| Importación histórica como administrador activo | PostgREST devuelve HTTP 201. |
+| Importación histórica como administrador activo | Usa `import_historical_tickets`. |
 
 La deduplicación cubre la creación del ticket y las acciones que dispara
 la base al insertarlo. Los adjuntos se suben después. La [sugerencia IA se guarda con el ticket](#persistencia-transaccional-de-sugerencias-ia-rf-22). Al recargar o abandonar el
@@ -304,3 +303,46 @@ seed en Supabase local. Las cuentas y los tickets fueron sintéticos.
 Pasaron 81 casos pgTAP, dos pruebas unitarias del exportador y 438 pruebas
 Vitest, con una omitida. Las pruebas Python se pueden repetir desde la raíz
 con `python3 -B -m unittest discover -s ml/tests -v`.
+
+## Importación transaccional del histórico (RF-26)
+
+La migración `20261221154839_import_historical_tickets_atomically.sql`
+centraliza la importación en `import_historical_tickets`. PostgreSQL autoriza
+al administrador activo y toma el autor de su sesión. La bitácora y los
+tickets se confirman en una sola transacción. El registro cuenta solo las
+categorías de las filas importadas y calcula la cuarentena por diferencia
+con el total que leyó el cliente. Los jefes y administradores activos
+pueden consultar el historial.
+
+La web mantiene una clave mientras el CSV sigue seleccionado. Repetir el
+envío con la misma clave y contenido devuelve la corrida original. Enviar
+contenido distinto con esa clave devuelve HTTP 409.
+
+El 21 de diciembre de 2026, en un entorno de staging local aislado,
+pasaron 95 pruebas pgTAP. Una categoría inexistente revirtió todos los
+tickets y su bitácora. Desde la pantalla web se importaron 205 tickets
+sintéticos de un CSV con 206 filas. La pérdida simulada de la primera
+respuesta y el reintento dejaron 205 tickets y una sola corrida visible,
+con una fila en cuarentena.
+
+### Orden de publicación
+
+El [runbook de publicación](../docs/release-netlify-supabase.md) describe
+cómo separar la integración en Git de las publicaciones en Netlify y Supabase.
+
+1. Pausar las importaciones y esperar a que terminen las que estén en curso.
+2. Aplicar primero la migración `20261221154839_import_historical_tickets_atomically.sql`.
+3. Publicar la web nueva. Recargar la pantalla de importación y comprobar
+   que una corrida de prueba muestra el total importado y su entrada en
+   la bitácora.
+
+El ensayo de actualización aplicó la migración pendiente con
+`supabase migration up --local` sobre el esquema anterior, con una bitácora
+ya poblada. Durante el cambio, la web anterior recibió HTTP 403 al intentar
+importar y dejó cero filas nuevas. La web actualizada importó dos tickets
+en una sola corrida y mostró también la entrada histórica.
+
+Si la web nueva se publica primero, PostgREST responde con `PGRST202`.
+La pantalla conserva el CSV y permite reintentar cuando la RPC esté
+disponible. Volver únicamente a la web anterior vuelve a bloquear la
+importación mientras la migración siga aplicada.

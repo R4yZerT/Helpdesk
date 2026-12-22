@@ -1,7 +1,6 @@
 // RF-06 — Crear solicitud: descripción primero → IA sugiere dependencia + categoría → prioridad bloqueada
 // La asignación del técnico se realiza de forma automática en la base de datos.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getRandomValues } from 'expo-crypto';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import {
   createTicket,
@@ -22,15 +21,7 @@ import { theme } from '@helpdesk/shared';
 import { Card, Badge, Divider, FeedbackModal, FilterDropdown } from '@helpdesk/shared';
 import { supabase } from '../../lib/supabase';
 import { reportError } from '../../lib/sentry';
-
-// getRandomValues is also available when this web app is served over HTTP.
-function createRequestId(): string {
-  const bytes = getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
-}
+import { createRequestId } from '../../lib/requestId';
 
 export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () => void; navigate: (s: string) => void } }) {
   const { width } = useWindowDimensions();

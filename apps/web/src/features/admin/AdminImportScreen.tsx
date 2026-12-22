@@ -1,9 +1,10 @@
 // RF-26 web — Importación de histórico: upload CSV (latin-1), preview, mapeo de columnas,
-// insert real a `tickets` en batches + log de auditoría en `import_historico_log`.
+// alta de tickets y registro de la corrida en una transacción.
 import * as React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { theme, fetchCategorias, fetchMesas, mapImportRowsToTickets } from '@helpdesk/shared';
 import { supabase } from '../../lib/supabase';
+import { createRequestId } from '../../lib/requestId';
 import { useAuth } from '../../context/AuthContext';
 
 type ImportLog = {
@@ -57,8 +58,9 @@ export function AdminImportScreen() {
   const [rows, setRows] = React.useState<string[][]>([]);
   const [fileName, setFileName] = React.useState<string | null>(null);
   const [map, setMap] = React.useState({ texto: -1, categoria: -1, dependencia: -1, fecha: -1 });
-  const [saving, setSaving] = React.useState(false);
+  const [requestId, setRequestId] = React.useState<string | null>(null);
   const [importing, setImporting] = React.useState(false);
+  const importInFlight = React.useRef(false);
   const [error, setError] = React.useState<string | null>(null);
   const [ok, setOk] = React.useState<string | null>(null);
   const [history, setHistory] = React.useState<ImportLog[]>([]);
@@ -99,6 +101,7 @@ export function AdminImportScreen() {
           const parsed = parseCsv(text);
           if (parsed.length < 2) throw new Error('El CSV no tiene filas de datos (se esperaba cabecera + filas).');
           const [h, ...body] = parsed;
+          setRequestId(createRequestId());
           setHeaders(h);
           setRows(body);
           setFileName(f.name);
@@ -134,70 +137,40 @@ export function AdminImportScreen() {
 
   const preview = React.useMemo(() => rows.slice(0, 8), [rows]);
 
-  const onRegister = React.useCallback(async () => {
-    if (!stats || !fileName) return;
-    setSaving(true);
-    setError(null); setOk(null);
-    try {
-      const iniciadoPor = (profile as unknown as { id?: string } | null)?.id ?? null;
-      const { error: e } = await supabase.from('import_historico_log').insert({
-        archivo: fileName,
-        filas_raw: stats.raw,
-        filas_clean: stats.clean,
-        filas_cuarentena: stats.cuarentena,
-        clases: stats.clases,
-        iniciado_por: iniciadoPor,
-      });
-      if (e) throw e;
-      setOk(`Corrida registrada: ${stats.clean} limpias, ${stats.cuarentena} en cuarentena, ${stats.clases} clases. Usa «Importar tickets válidos a BD» para el insert real.`);
-      await loadHistory();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Error al registrar la importación');
-    } finally {
-      setSaving(false);
-    }
-  }, [stats, fileName, profile, loadHistory]);
-
-  // A5: insert real a `tickets` (batches de 200). Requiere policy
-  // tickets_insert_admin_import (migración 20261016000001); sin ella RLS rechaza
-  // al administrador con 42501 aunque la pantalla exija profile:manage.
   const onImport = React.useCallback(async () => {
-    if (rows.length === 0 || map.texto < 0) {
+    if (importInFlight.current) return;
+    if (!requestId || !fileName || rows.length === 0 || map.texto < 0) {
       setError('Selecciona un CSV con columna de texto mapeada antes de importar.');
       return;
     }
+    importInFlight.current = true;
     setImporting(true);
     setError(null); setOk(null);
     try {
       const adminId = (profile as unknown as { id?: string } | null)?.id ?? null;
       if (!adminId) throw new Error('Sesión sin perfil (reingresa).');
-      const [cats, mss] = await Promise.all([fetchCategorias(supabase as any), fetchMesas(supabase as any)]);
-      const { valid, cuarentena } = mapImportRowsToTickets(rows, map, cats as any, mss as any, adminId);
+      const [cats, mss] = await Promise.all([fetchCategorias(supabase), fetchMesas(supabase)]);
+      const { valid, cuarentena } = mapImportRowsToTickets(rows, map, cats, mss, adminId);
       if (valid.length === 0) throw new Error(`Nada que importar: ${cuarentena} filas en cuarentena (revisa el mapeo categoría/dependencia).`);
-      let inserted = 0;
-      for (let i = 0; i < valid.length; i += 200) {
-        const batch = valid.slice(i, i + 200);
-        const { error: e } = await supabase.from('tickets').insert(batch as any);
-        if (e) throw e;
-        inserted += batch.length;
+      const { data, error: importError } = await supabase.rpc('import_historical_tickets', {
+        p_solicitud_id: requestId,
+        p_archivo: fileName,
+        p_filas_raw: rows.length,
+        p_tickets: valid,
+      }).single<{ filas_importadas: number; filas_en_cuarentena: number }>();
+      if (importError?.code === 'PGRST202') {
+        throw new Error('La importación no está disponible durante la actualización. El CSV sigue seleccionado para reintentar.');
       }
-      const { error: logErr } = await supabase.from('import_historico_log').insert({
-        archivo: fileName ?? 'importacion',
-        filas_raw: rows.length,
-        filas_clean: inserted,
-        filas_cuarentena: cuarentena,
-        clases: stats?.clases ?? 0,
-        iniciado_por: adminId,
-      });
-      if (logErr) throw logErr;
-      setOk(`Importados ${inserted} tickets en BD (cuarentena: ${cuarentena}). Corrida registrada en el log.`);
+      if (importError) throw new Error(importError.message);
+      setOk(`Importados ${data.filas_importadas} tickets en BD (cuarentena: ${data.filas_en_cuarentena}). Corrida registrada en el log.`);
       await loadHistory();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al importar tickets');
     } finally {
+      importInFlight.current = false;
       setImporting(false);
     }
-  }, [rows, map, fileName, stats, profile, loadHistory]);
+  }, [rows, map, fileName, requestId, profile, loadHistory]);
 
   return (
     <ScrollView style={s.wrap} contentContainerStyle={s.content}>
@@ -206,7 +179,7 @@ export function AdminImportScreen() {
         Sube el CSV del histórico (latin-1 → UTF-8 NFD, igual que `ml/src/cleaning.py`). Se valida, se mapea, se insertan los tickets válidos en BD y se registra la corrida en el log de auditoría (RF-26).
       </Text>
 
-      <Pressable onPress={pickFile} style={s.btnPrimary}>
+      <Pressable onPress={pickFile} disabled={importing} style={s.btnPrimary}>
         <Text style={s.btnPrimaryText}>{fileName ? `Cambiar archivo (${fileName})` : 'Seleccionar CSV'}</Text>
       </Pressable>
 
@@ -235,10 +208,7 @@ export function AdminImportScreen() {
             </Text>
           ))}
 
-          <Pressable onPress={onRegister} disabled={saving || importing} style={[s.btnPrimary, (saving || importing) && { opacity: 0.6 }]}>
-            <Text style={s.btnPrimaryText}>{saving ? 'Registrando…' : 'Registrar corrida en el log'}</Text>
-          </Pressable>
-          <Pressable onPress={onImport} disabled={importing || saving} style={[s.btnPrimary, (importing || saving) && { opacity: 0.6 }]}>
+          <Pressable onPress={onImport} disabled={importing} style={[s.btnPrimary, importing && { opacity: 0.6 }]}>
             <Text style={s.btnPrimaryText}>{importing ? 'Importando…' : 'Importar tickets válidos a BD'}</Text>
           </Pressable>
         </View>
