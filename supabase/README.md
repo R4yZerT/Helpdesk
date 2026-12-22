@@ -327,6 +327,9 @@ con una fila en cuarentena.
 
 ### Orden de publicación
 
+El [runbook de publicación](../docs/release-netlify-supabase.md) describe
+cómo separar la integración en Git de las publicaciones en Netlify y Supabase.
+
 1. Pausar las importaciones y esperar a que terminen las que estén en curso.
 2. Aplicar primero la migración `20261221154839_import_historical_tickets_atomically.sql`.
 3. Publicar la web nueva. Recargar la pantalla de importación y comprobar
