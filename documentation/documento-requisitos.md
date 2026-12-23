@@ -11,7 +11,7 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 
 **Datos para IA:** provienen de la propia aplicación y de fuentes externas.
 
-**Alcance de la versión 1:** usuario, técnico, jefe y administrador con las funciones descritas en los requisitos funcionales (RF). Stack móvil y backend **aún en análisis** (React Native / Flutter / nativo; Supabase / API propia / Firebase).
+**Alcance de la versión 1:** usuario, técnico, jefe y administrador con las funciones descritas en los requisitos funcionales (RF). La implementación utiliza Expo, React Native, React Native Web y Supabase. Las vistas y los flujos comunes se comparten en `shared/`. Consulta la [arquitectura](arquitectura.md).
 
 ---
 
@@ -22,7 +22,7 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 | **Usuario** | Crea y da seguimiento a sus solicitudes (funcionario solicitante), recibe notificaciones de cambios de estado. |
 | **Técnico** | Gestiona la bandeja de tickets asignados, cambia estados, resuelve solicitudes y comenta. |
 | **Jefe** | Supervisa la operación en tiempo real mediante dashboard con filtros y recibe alertas del sistema de IA. |
-| **Administrador** | Crea usuarios, asigna roles y mesas, gestiona las mesas y el catálogo de categorías. No gestiona tickets ni recibe alertas de IA. |
+| **Administrador** | Crea usuarios, asigna roles y mesas, gestiona las mesas y el catálogo de categorías. Gestiona tickets de su dependencia según los permisos del servidor y puede recibir notificaciones de alertas. |
 
 ---
 
@@ -42,7 +42,7 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 
 | ID | Requisito | Prio |
 |---|---|---|
-| RF-06 | Crear solicitud de mesa de ayuda (categoría, asunto, descripción, prioridad, dependencia) mediante `create_ticket_once`. Los reintentos con la misma clave del solicitante y los mismos datos de la solicitud devuelven el ticket original. | M |
+| RF-06 | Crear solicitud de mesa de ayuda (categoría, asunto, descripción, prioridad, dependencia). Los reintentos con la misma clave del solicitante y los mismos datos de la solicitud devuelven el ticket original. | M |
 | RF-07 | Adjuntar imágenes/documentos a la solicitud | S |
 | RF-08 | Listado de "mis solicitudes" con estado, filtros y búsqueda | M |
 | RF-09 | Ver detalle de una solicitud con historial de estados y comentarios | M |
@@ -56,7 +56,7 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 | RF-12 | Bandeja de tickets asignados al técnico con orden por prioridad/antigüedad | M |
 | RF-13 | Transiciones de estado con FSM validada (ver §9: matriz permitida, solución obligatoria, historial) | M |
 | RF-14 | Reasignar un ticket a otro técnico o mesa. Cuando se elige un técnico, debe tener rol técnico, estar activo y pertenecer a la mesa destino. Si se omite el técnico, el ticket queda en la cola de destino sin asignar. | M |
-| RF-15 | Comentarios internos (técnico ↔ usuario) visibles en el detalle | M |
+| RF-15 | Comentarios en el detalle con visibilidad interna según rol y políticas de acceso | M |
 
 ### Módulo 4 — Dashboard del jefe (tiempo real)
 

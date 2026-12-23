@@ -57,7 +57,7 @@ Véanse las [pruebas locales de exportación](../supabase/README.md#exportación
 ### 3. Entrenamiento con examen de calidad (automático)
 
 `train_beto.py` entrena el modelo nuevo y lo evalúa con datos que **nunca vio
-entrenar** (split temporal train/val/test, early stopping). La nota del examen
+entrenar** (split estratificado 80/10/10 train/val/test, early stopping). La nota del examen
 es el **macro-F1 en test**: un puntaje 0–1 que mide qué tan bien clasifica en
 las 13 categorías, dándole el mismo peso a cada una (así no puede "pasar"
 acertando solo la categoría más común).

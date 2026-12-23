@@ -36,6 +36,14 @@ Equipos 1038, Software 1005, Audiovisual 672, Conectividad 443, Correo 278,
 Eventos 265, Web 247, Carpintería 246, Eléctrica 179, Hidrosanitaria 177,
 Obra civil 94. Desbalance mayoritaria/menor ≈ 22×.
 
+## Operación
+
+El servicio BETO expone `GET /health` y `POST /classify`. Carga el modelo local definido por `BETO_MODEL_DIR`. La aplicación usa `EXPO_PUBLIC_BETO_URL` y recurre a reglas locales si la API no responde.
+
+El pronóstico de picos usa `ml/src/forecast_picos.py`. El workflow semanal exporta tickets vivos y publica el resultado en Supabase. El reentrenamiento BETO se lanza manualmente desde Actions. Consulta [modelos](../documentation/modelos-ia.md) y [reentrenamiento](../documentation/reentrenamiento-ia.md).
+
+Las rutas `data/raw`, `data/processed` y `ml/models` contienen artefactos locales excluidos del repositorio. Obtén los datos y pesos por los canales autorizados.
+
 ## Ciclo
 1. **Limpieza**: `python ml/src/cleaning.py` (latin1 + fix Ã→utf8, dedup texto,
    consolidación 19→13, comodín reclasificado por léxico o filtrado, cuarentena)

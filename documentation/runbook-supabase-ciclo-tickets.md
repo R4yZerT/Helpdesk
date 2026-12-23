@@ -25,7 +25,10 @@ Staging remoto registra las primeras tres migraciones y ya tiene políticas equi
 
 La simulación local seleccionó primero las tres migraciones de `main` en el orden indicado. Se aplicaron, pero la réplica devolvió `42P17` al actualizar tickets. En el historial reconstruido, `20261018000001_tecnico_update_inmutables.sql` volvía a definir `tickets_update_tecnico` con subconsultas a `public.tickets` después del alias `20260924000320_fix_tecnico_update_recursion.sql`. También faltaban las políticas finales de cancelación asignada y reapertura. La reconciliación reproduce las definiciones observadas en staging remoto. La prueba local pasó tras aplicarla. El ensayo no establece qué políticas tiene actualmente producción.
 
-## Despliegue pendiente de autorización
+## Estado y despliegue pendiente de autorización
+
+La integración en GitHub no confirma su aplicación en producción. La migración de retiro de inserción directa es `20261223150625_retire_legacy_direct_ticket_creation.sql`.
+
 
 1. Confirmar la integración del cuarto archivo. Este reemplaza las políticas de técnico, cancelación y reapertura y retira la política antigua de cancelación sin técnico. Mantener fuera del lote la migración histórica que también crea la tabla singular de satisfacción.
 2. Al autorizar el despliegue, verificar el proyecto `stzcqexdivuzmfizvbwp`, el historial y las definiciones actuales de `tickets_update_tecnico`, `tickets_update_solicitante_cancelar`, `tickets_update_solicitante_reopen` y `ticket_inmutables_ok`. Conciliar cualquier diferencia respecto al esquema de partida antes de aplicar.

@@ -1,7 +1,25 @@
-# apps/web
+# App web
 
-Version web de la misma app (react-native-web sobre el codigo de mobile).
-Prototipo: estructura vacia, se implementa en la siguiente etapa.
+Entrada Expo Web de HelpDesk. Las vistas comunes están en `shared/src/app/features`. La navegación web y los adaptadores de descarga y selección de archivos permanecen en `apps/web/src`.
+
+## Desarrollo y compilación
+
+Desde la raíz, configura `.env` y ejecuta
+
+```bash
+pnpm web
+pnpm --filter web build
+```
+
+La compilación genera `apps/web/dist`. El Dockerfile de producción sirve el resultado con nginx. Para cambios compartidos usa el compilador en modo watch descrito en la [arquitectura](../../documentation/arquitectura.md).
+
+## Pruebas
+
+```bash
+pnpm test:e2e
+```
+
+Playwright sirve un build estático en el puerto 3100. Configura Supabase y cuentas de prueba para los casos autenticados. Algunos casos requieren `E2E_TEST_PASSWORD` y otros `E2E_TEST_PASS`. Las pruebas pueden modificar tickets.
 
 ## Demo E2E por perfiles
 

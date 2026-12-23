@@ -1,18 +1,16 @@
-# Paridad web / móvil — decisión Fase 3
+# Paridad web y móvil
 
-Ambas apps comparten pantallas vía `@helpdesk/shared` y difieren solo donde
-la plataforma lo exige. Nada pendiente de portar: las diferencias listadas
-son decisiones, no brechas.
+Las vistas comunes se implementan en `shared/src/app/features` y se reexportan desde cada app. La lógica de tickets, administración y tablero reside en `shared/src/app/logic`. Consulta la [arquitectura](arquitectura.md).
 
-| Capacidad | Web | Móvil | Decisión |
-|---|---|---|---|
-| `AdminImportScreen` (import histórico CSV) | Sí | No | Mantener web-only por diseño: tarea operativa de escritorio (archivo latin-1 → UTF-8) |
-| `TecnicoNavigator` | Sí (archivo propio) | No (tabs cableadas en `RootNavigator`) | Paridad OK: `Bandeja` + `Detalle` existen en ambas; solo difiere el cableado de navegación |
-| Campana notificaciones | `NotificationBell` (shared, in-app) | `HeaderBell` (in-app + badge push) | Paridad OK: mismo origen (`subscribeNotificaciones`); distinto contenedor por plataforma |
-| Push remoto | No (in-app por diseño, RF-23) | Sí (Expo, device físico) | Mantener por diseño |
-| Export dashboard CSV | Sí (descarga) | Sí (`shareCsvNativo`, fallback `downloadCsv`) | Paridad OK |
-| Export PNG/PDF | Sí (DOM/canvas) | No | Mantener web-only: sin equivalente nativo simple; CSV cubre el caso móvil |
+| Capacidad | Web | iOS y Android |
+|---|---|---|
+| Tickets, administración y tablero | Vistas compartidas | Vistas compartidas |
+| Importación histórica | Disponible en escritorio | No disponible |
+| Sesión | Almacenamiento del cliente web | SecureStore, con respaldo en memoria |
+| Selección de archivos | Selector del navegador | Selectores de Expo |
+| Notificaciones | Campana y Realtime | Campana, Realtime y push de Expo |
+| CSV | Descarga | Hoja de compartir |
+| PNG y PDF | Exportación web | Usa CSV |
+| Recuperación de contraseña | Enlace web | Enlace profundo `helpdesk://reset-password` |
 
-Regla a futuro: portar una capacidad solo si un rol la necesita en campo
-(técnico/jefe en terreno); el trabajo de escritorio (imports, reportes
-impresos) queda en web.
+La navegación y las integraciones de dispositivo pueden variar. Al cambiar una regla de negocio, actualiza la implementación compartida y verifica las tres plataformas. Las exportaciones de Expo comprueban el empaquetado; los permisos y enlaces deben probarse también en dispositivos.
