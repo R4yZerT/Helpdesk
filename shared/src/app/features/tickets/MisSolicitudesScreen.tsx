@@ -1,3 +1,4 @@
+import { useFocusEffect } from '@react-navigation/native';
 import { useAppServices } from '../../services.js';
 // RF-08 — Mis solicitudes: server paginado + Realtime + pull-to-refresh
 import { useCallback,useEffect,useRef,useState } from 'react';
@@ -69,7 +70,9 @@ export function MisSolicitudesScreen({ navigation }: Props) {
     }
   }, [estado, prioridad, qDebounced]);
 
-  useEffect(() => { fetchPage(0, { reset: true }); }, [fetchPage]);
+  useFocusEffect(useCallback(() => {
+    void fetchPage(0, { reset: true });
+  }, [fetchPage]));
 
   useEffect(() => {
     const ids = tickets.map((t) => t.tecnicoAsignadoId).filter((x): x is string => !!x && !tecnicoNombres[x]);
