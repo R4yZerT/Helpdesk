@@ -1,3 +1,4 @@
+import { readAppSource } from './app-source.test-utils.js';
 // H7 — regresión: las rutas críticas reportan a Sentry y no filtran datos con logs.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -57,7 +58,18 @@ describe('H7 observabilidad en rutas críticas', () => {
 
   it('los flujos críticos reportan errores con contexto', () => {
     const faltantes = FLUJOS_CRITICOS.filter((rel) => {
-      const contenido = readFileSync(join(APPS_DIR, rel), 'utf-8');
+      const hooks: Record<string, string> = {
+        CreateTicketScreen: 'useCreateTicket',
+        AdminUsuariosScreen: 'useAdminUsuarios',
+        AdminMesasScreen: 'useAdminMesas',
+        AdminCategoriasScreen: 'useAdminCategorias',
+        AdminMesaTicketsScreen: 'useAdminMesaTickets',
+      };
+      const screen = rel.split('/').pop()?.replace('.tsx', '') ?? '';
+      const hook = hooks[screen];
+      const contenido = hook
+        ? readAppSource(new URL(`./app/logic/${hook}.ts`, import.meta.url))
+        : readAppSource(join(APPS_DIR, rel));
       return !contenido.includes('reportError(') || !contenido.includes('flujo:');
     });
     expect(faltantes).toEqual([]);

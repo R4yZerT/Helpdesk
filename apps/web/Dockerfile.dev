@@ -23,4 +23,4 @@ EXPOSE 19006 19000 19001 19002
 ENV EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
 ENV EXPO_PACKAGER_PROXY_URL=http://localhost:19006
 
-CMD ["sh", "-c", "npx expo start --web --port 19006 --host lan"]
+CMD ["sh", "-c", "cd /app && pnpm --filter @helpdesk/shared build && (pnpm --filter @helpdesk/shared exec tsc -p tsconfig.build.json --watch & cd /app/apps/web && exec npx expo start --web --port 19006 --host lan)"]

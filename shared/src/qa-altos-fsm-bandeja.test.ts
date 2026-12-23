@@ -5,10 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { validarDestinoReasignacion } from './tickets.js';
 
 const TICKETS_URL = new URL('./tickets.ts', import.meta.url);
-const WEB_TICKET_DETAIL_URL = new URL(
-  '../../apps/web/src/features/tickets/TicketDetailScreen.tsx',
-  import.meta.url,
-);
 const PESO_URL = new URL(
   '../../supabase/migrations/20261018000002_tickets_prioridad_peso.sql',
   import.meta.url,
@@ -112,7 +108,7 @@ describe('QA-H6 validarDestinoReasignacion', () => {
   });
 
   it('la pantalla ejecuta una sola reasignación por confirmación', () => {
-    const screen = readFileSync(WEB_TICKET_DETAIL_URL, 'utf-8');
+    const screen = readFileSync(new URL('./app/logic/useTicketDetail.ts', import.meta.url), 'utf-8');
     const start = screen.indexOf('const onReassign = async () => {');
     const end = screen.indexOf('\n  };', start);
     expect(start).toBeGreaterThan(-1);

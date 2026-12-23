@@ -1,3 +1,4 @@
+import { readAppSource } from './app-source.test-utils.js';
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -26,7 +27,7 @@ const { FilterToolbar } = await import('./ui/FilterToolbar.js');
 const PROJECT_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 function leerArchivo(relativePath: string): string {
-  return readFileSync(resolve(PROJECT_ROOT, relativePath), 'utf8');
+  return readAppSource(resolve(PROJECT_ROOT, relativePath));
 }
 
 describe('CalendarDatePicker compartido', () => {

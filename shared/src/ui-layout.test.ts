@@ -1,3 +1,4 @@
+import { readAppSource } from './app-source.test-utils.js';
 // Regresión de layout compartido: ScreenHeader renderiza y navegadores no duplican tokens.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +21,7 @@ const { EmptyState, ListFooter, ListLoading } = await import('./ui/ListStates.js
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 function leer(rel: string): string {
-  return readFileSync(`${ROOT}${rel}`, 'utf-8');
+  return readAppSource(`${ROOT}${rel}`);
 }
 
 function textos(root: TestRenderer.ReactTestRenderer): string {

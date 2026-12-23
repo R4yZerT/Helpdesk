@@ -1,3 +1,4 @@
+import { readAppSource } from './app-source.test-utils.js';
 // RF-10 — regresión: la asignación es automática al crear, así que cancelar no
 // puede depender de que el ticket siga sin técnico. Si alguien vuelve a atar la
 // cancelación a `tecnico_asignado_id is null`, el solicitante pierde la acción.
@@ -5,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 function repo(rel: string): string {
-  return readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8');
+  return readAppSource(new URL(`../../${rel}`, import.meta.url));
 }
 
 const MIGRACION = 'supabase/migrations/20261117120000_cancelacion_solicitante_abierto.sql';

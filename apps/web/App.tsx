@@ -3,6 +3,7 @@ import './src/lib/sentry';
 import { Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from './src/context/AuthContext';
+import { SharedServices } from './src/context/SharedServices';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { supabaseConfigError } from './src/lib/supabase';
 import { ThemeProvider } from '@helpdesk/shared';
@@ -42,7 +43,9 @@ export default function App() {
     <SafeAreaProvider>
       <ThemeProvider storage={webThemeStorage}>
       <AuthProvider>
+        <SharedServices>
         <RootNavigator />
+      </SharedServices>
       </AuthProvider>
       </ThemeProvider>
     </SafeAreaProvider>

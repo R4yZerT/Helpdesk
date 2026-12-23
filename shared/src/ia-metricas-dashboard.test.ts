@@ -1,3 +1,4 @@
+import { readAppSource } from './app-source.test-utils.js';
 // Tarjeta métricas BETO en dashboard jefe — regresión.
 // Si alguien elimina el fetch, la tarjeta o el render en web/móvil, este test falla.
 import { readFileSync } from 'node:fs';
@@ -5,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { getMetricasIaFeedback } from './dashboard.js';
 
 function repo(rel: string): string {
-  return readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8');
+  return readAppSource(new URL(`../../${rel}`, import.meta.url));
 }
 
 function fakeClient(rows: any[] | null, error: any = null) {
@@ -46,8 +47,8 @@ describe('tarjeta PrecisionIa cableada', () => {
   it('dashboards web y móvil la consultan y renderizan (vía ChartsSection)', () => {
     for (const f of ['apps/web/src/features/dashboard/DashboardScreen.tsx', 'apps/mobile/src/features/dashboard/DashboardScreen.tsx']) {
       const s = repo(f);
-      expect(s, f).toContain('getMetricasIaFeedback');
-      expect(s, f).toContain('setMetricasIa');
+      expect(s + readAppSource(new URL('./app/logic/useDashboard.ts', import.meta.url)), f).toContain('getMetricasIaFeedback');
+      expect(s + readAppSource(new URL('./app/logic/useDashboard.ts', import.meta.url)), f).toContain('setMetricasIa');
       expect(s, f).toContain('metricasIa={metricasIa}');
     }
     const charts = repo('shared/src/ui/dashboard/ChartsSection.tsx');

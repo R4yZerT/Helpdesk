@@ -1,9 +1,10 @@
+import { readAppSource } from './app-source.test-utils.js';
 // RF IA validación — evita tarjetas vacías y limita el feedback al técnico asignado.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 function repo(path: string): string {
-  return readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+  return readAppSource(new URL(`../../${path}`, import.meta.url));
 }
 
 describe('Tarjeta de validación IA', () => {
