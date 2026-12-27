@@ -1,0 +1,51 @@
+name: Cliente
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  client-checks:
+    name: Cliente / TypeScript, Vitest y build web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Compilar shared
+        run: pnpm --filter @helpdesk/shared build
+
+      - name: Verificar TypeScript en shared, web y móvil
+        run: pnpm typecheck
+
+      - name: Ejecutar Vitest
+        run: pnpm test
+
+      - name: Compilar Expo Web
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          EXPO_OFFLINE: '1'
+          EXPO_PUBLIC_SUPABASE_URL: https://supabase-ci.invalid
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+        run: |
+          pnpm --filter web build
+          test -s apps/web/dist/index.html
