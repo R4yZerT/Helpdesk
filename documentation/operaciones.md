@@ -32,6 +32,20 @@ pnpm --filter mobile exec expo export --platform ios --platform android
 
 ## Supabase
 
+El workflow `.github/workflows/supabase-pr.yml` ejecuta todas las pruebas
+pgTAP de `supabase/tests/` en cada PR hacia `main`. Arranca Supabase en el
+runner con las migraciones y el seed del PR. Cubre los permisos del
+dashboard, el ciclo de tickets, la importación y la validación y exportación
+del feedback de BETO. Usa una instancia local desechable y no requiere
+credenciales de Supabase.
+
+Para reproducir la comprobación con Supabase CLI 2.115.0 y Docker:
+
+```bash
+supabase start
+supabase test db --local
+```
+
 Para desarrollo local, inicia Supabase con el CLI y Docker. `supabase db reset` recrea la base local y aplica migraciones y seed. Es destructivo para los datos locales. Antes de un despliegue remoto, verifica el proyecto enlazado y revisa el plan
 
 ```bash
