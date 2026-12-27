@@ -39,6 +39,10 @@ dashboard, el ciclo de tickets, la importación y la validación y exportación
 del feedback de BETO. Usa una instancia local desechable y no requiere
 credenciales de Supabase.
 
+GitHub exige que la comprobación **Supabase local / pgTAP** termine
+correctamente antes de fusionar un PR en `main`. Si falla, consulta el
+paso «Ejecutar pruebas pgTAP» en la pestaña Checks del PR.
+
 Para reproducir la comprobación con Supabase CLI 2.115.0 y Docker:
 
 ```bash
