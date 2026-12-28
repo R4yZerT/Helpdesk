@@ -34,9 +34,12 @@ export async function loginComo(page: Page, user: string, pass: string): Promise
 
 // Abre el primer ticket de la bandeja; retorna false si no hay ninguno.
 export async function abrirPrimerTicket(page: Page): Promise<boolean> {
-  await expect(page.getByText(/Sin tickets asignados|Bandeja asignada/)).toBeVisible({ timeout: 20_000 });
-  if (await page.getByText('Sin tickets asignados').isVisible()) return false;
-  await page.getByRole('button', { name: /^Ticket #/ }).first().click();
-  await expect(page.getByText('Acciones de campo')).toBeVisible({ timeout: 20_000 });
+  const inbox = page.getByTestId('technician-inbox');
+  const empty = inbox.getByText('Sin tickets asignados', { exact: true });
+  const first = inbox.getByTestId('ticket-inbox-row').first();
+  await expect(first.or(empty)).toBeVisible({ timeout: 20_000 });
+  if (await empty.isVisible()) return false;
+  await first.click();
+  await expect(page.getByTestId('technician-detail-layout')).toBeVisible({ timeout: 20_000 });
   return true;
 }
