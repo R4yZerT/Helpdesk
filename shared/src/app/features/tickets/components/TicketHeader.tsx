@@ -25,22 +25,36 @@ const statusTone: Record<EstadoTicket, Parameters<typeof Badge>[0]['tone']> = {
   devuelto: 'warning',
 };
 
+export function TicketIdentity({ ticket, hideTitle = false, onBack }: {
+  ticket: Ticket;
+  hideTitle?: boolean;
+  onBack?: () => void;
+}) {
+  return (
+    <View style={s.header}>
+      <View style={s.topRow}>
+        {onBack ? (
+          <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Volver a bandeja" style={s.back}>
+            <Text style={s.link}>← Volver a bandeja</Text>
+          </Pressable>
+        ) : null}
+        <Text style={s.number}>#{String(ticket.numero).padStart(4, '0')}</Text>
+      </View>
+      {!hideTitle ? <Text accessibilityRole="header" style={s.title}>{ticket.asunto}</Text> : null}
+      <View style={s.status} testID="ticket-detail-status">
+        <Badge label={formatEstado(ticket.estado)} tone={statusTone[ticket.estado]} />
+      </View>
+    </View>
+  );
+}
+
 export function TicketHeader({
   ticket, editing, editAsunto, editDesc, editSaving, editError,
   onBack, onSaveEdit, onCancelEdit, onEditAsunto, onEditDesc,
 }: Props) {
   return (
     <View style={s.header}>
-      <View style={s.topRow}>
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Volver a bandeja" style={s.back}>
-          <Text style={s.link}>← Volver a bandeja</Text>
-        </Pressable>
-        <Text style={s.number}>#{String(ticket.numero).padStart(4, '0')}</Text>
-      </View>
-      {!editing ? <Text accessibilityRole="header" style={s.title}>{ticket.asunto}</Text> : null}
-      <View style={s.status} testID="ticket-detail-status">
-        <Badge label={formatEstado(ticket.estado)} tone={statusTone[ticket.estado]} />
-      </View>
+      <TicketIdentity ticket={ticket} hideTitle={editing} onBack={onBack} />
       {editing ? (
         <View style={s.edit}>
           <TextInput

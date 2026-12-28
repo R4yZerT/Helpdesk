@@ -1,22 +1,22 @@
-// H16 — reasignar vacío muestra validación (sin mutar datos).
+// RF-14 — La reasignación exige un destino explícito.
 import { test, expect } from '@playwright/test';
 import { abrirPrimerTicket, credenciales, loginComo } from './helpers';
 
-const C = credenciales('E2E_TECNICO');
-test.skip(!C, 'Requiere E2E_TECNICO_USER / E2E_TECNICO_PASS');
+const credentials = credenciales('E2E_TECNICO');
+test.skip(!credentials, 'Requiere E2E_TECNICO_USER / E2E_TECNICO_PASS');
 
-test('reasignar sin destino exige técnico o mesa', async ({ page }) => {
-  await loginComo(page, C!.user, C!.pass);
-  if (!(await abrirPrimerTicket(page))) return;
-  await page.getByText('Reasignar').click();
-  await page.getByText('Confirmar reasignación').click();
-  await expect(page.getByText('Ingresa técnico UUID o mesa ID')).toBeVisible();
-});
-
-test('no permite confirmar la reasignación al técnico actual', async ({ page }) => {
-  await loginComo(page, C!.user, C!.pass);
-  if (!(await abrirPrimerTicket(page))) return;
-  await page.getByText('Reasignar Técnico', { exact: true }).click();
-  await page.getByText('Confirmar reasignación').click();
-  await expect(page.getByText('Ese técnico ya está asignado a este ticket')).toBeVisible();
+test('exige elegir una dependencia y un destino', async ({ page }) => {
+  await loginComo(page, credentials!.user, credentials!.pass);
+  test.skip(!(await abrirPrimerTicket(page)), 'Requiere un ticket asignado');
+  await page.getByRole('button', { name: 'Reasignar', exact: true }).click();
+  const save = page.getByRole('button', { name: 'Confirmar reasignación', exact: true });
+  await expect(save).toBeDisabled();
+  await expect(page.getByRole('button', { name: /^Dependencia destino:/ })).toBeVisible();
+  const assign = page.getByRole('button', { name: /^Asignar a:/ });
+  await expect(assign).toBeEnabled();
+  await assign.click();
+  const queue = page.getByRole('button', { name: 'Cola de la dependencia', exact: true });
+  await expect(queue).toBeVisible();
+  await queue.click();
+  await expect(save).toBeEnabled();
 });

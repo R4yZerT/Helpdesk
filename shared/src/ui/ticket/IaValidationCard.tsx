@@ -61,17 +61,13 @@ export function IaValidationCard({ supabase, ticketId, ticketMesaId, ticketCateg
   const haySugerencia = fb.sugeridoCategoriaId != null;
   if (!haySugerencia) return null;
 
-  const mesaSug = mesas.find((m) => m.id === fb.sugeridoMesaId)?.nombre ?? 'No disponible';
+  const mesaDifiere = fb.sugeridoMesaId !== null && fb.sugeridoMesaId !== ticketMesaId;
+  const categoriaDifiere = fb.sugeridoCategoriaId !== ticketCategoriaId;
+  const coincideConSugerencia = !mesaDifiere && !categoriaDifiere;
+  const mesaSug = mesas.find((m) => m.id === fb.sugeridoMesaId)?.nombre;
   const catSug = categorias.find((c) => c.id === fb.sugeridoCategoriaId);
-  const catSugLabel = catSug ? `${catSug.dominio} · ${catSug.subcategoria}` : 'No disponible';
-  const conf = fb.confianza != null ? `${Math.round(fb.confianza * 100)}%` : null;
-  const fuente = FUENTE_LABEL[fb.fuente] ?? null;
-  const mesaActual = mesas.find((m) => m.id === ticketMesaId)?.nombre ?? 'No disponible';
-  const catActual = categorias.find((c) => c.id === ticketCategoriaId);
-  const catActualLabel = catActual ? `${catActual.dominio} · ${catActual.subcategoria}` : 'No disponible';
-
-  const coincideConSugerencia = ticketCategoriaId === fb.sugeridoCategoriaId &&
-    (fb.sugeridoMesaId === null || ticketMesaId === fb.sugeridoMesaId);
+  const fuente = FUENTE_LABEL[fb.fuente];
+  const confianza = fb.confianza != null ? ` · ${Math.round(fb.confianza * 100)}% de confianza` : '';
 
   const onSi = async () => {
     setSaving(true);
@@ -101,30 +97,18 @@ export function IaValidationCard({ supabase, ticketId, ticketMesaId, ticketCateg
 
   return (
     <View style={s.card}>
-      <View style={s.heading}>
-        <Text style={s.title}>Validar clasificación sugerida</Text>
-        <Text style={s.intro}>Como técnico asignado, confirma si la clasificación coincide con el problema reportado.</Text>
-      </View>
-      <View style={s.compare}>
-        <View style={s.compareItem}>
-          <Text style={s.label}>Sugerencia de IA</Text>
-          <Text style={s.value}>{catSugLabel}</Text>
-          <Text style={s.detail}>Dependencia: {mesaSug}</Text>
-          {conf || fuente ? (
-            <Text style={s.detail}>
-              {[fuente ? `Fuente: ${fuente}` : null, conf ? `Confianza: ${conf}` : null].filter(Boolean).join(' · ')}
-            </Text>
+      <Text accessibilityRole="header" style={s.title}>Validar clasificación sugerida</Text>
+      <Text style={s.detail}>{fuente}{confianza}</Text>
+      {coincideConSugerencia ? (
+        <Text style={s.detail}>La sugerencia coincide con los detalles del ticket.</Text>
+      ) : (
+        <View style={s.col}>
+          {categoriaDifiere ? (
+            <Text style={s.detail}>Categoría sugerida · {catSug ? `${catSug.dominio} · ${catSug.subcategoria}` : 'No disponible'}</Text>
           ) : null}
+          {mesaDifiere ? <Text style={s.detail}>Dependencia sugerida · {mesaSug ?? 'No disponible'}</Text> : null}
         </View>
-        <View style={s.compareItem}>
-          <Text style={s.label}>Clasificación actual</Text>
-          <Text style={s.value}>{catActualLabel}</Text>
-          <Text style={s.detail}>Dependencia: {mesaActual}</Text>
-        </View>
-      </View>
-      {!coincideConSugerencia && !modoCorregir ? (
-        <Text style={s.detail}>La clasificación actual difiere de la sugerencia. Registra una corrección.</Text>
-      ) : null}
+      )}
       {!modoCorregir ? (
         <View style={s.row}>
           <Pressable onPress={onSi} disabled={saving || !coincideConSugerencia} style={[s.btn, s.btnYes, !coincideConSugerencia && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel="Sí, clasificación correcta">
@@ -167,13 +151,7 @@ export function IaValidationCard({ supabase, ticketId, ticketMesaId, ticketCateg
 
 const s = StyleSheet.create({
   card: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderLeftWidth: 4, borderLeftColor: theme.colors.primary, borderRadius: 12, padding: 14, gap: 12, ...theme.shadow.soft },
-  heading: { gap: 4 },
   title: { fontSize: 14, fontWeight: '800', color: theme.colors.text },
-  intro: { fontSize: 12, lineHeight: 17, color: theme.colors.textSoft },
-  compare: { gap: 8 },
-  compareItem: { backgroundColor: theme.colors.surfaceAlt, borderRadius: 10, padding: 10, gap: 3 },
-  label: { fontSize: 10, fontWeight: '800', color: theme.colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 },
-  value: { fontSize: 13, fontWeight: '700', color: theme.colors.text },
   detail: { fontSize: 11, color: theme.colors.textSoft },
   row: { flexDirection: 'row', gap: 8 },
   col: { gap: 8 },
