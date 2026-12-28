@@ -58,10 +58,15 @@ dashboard, el ciclo de tickets, la importación y la validación y exportación
 del feedback de BETO. Usa una instancia local desechable y no requiere
 credenciales de Supabase.
 
-Antes de fusionar un PR en `main`, GitHub exige que pasen
-**Cliente / TypeScript, Vitest y build web** y **Supabase local / pgTAP**.
-Si falla alguna, abre la pestaña Checks del PR y revisa el paso marcado
-en rojo.
+Antes de fusionar un PR en `main`, GitHub exige que pasen estas tres
+comprobaciones de GitHub Actions:
+
+- **Cliente / TypeScript, Vitest y build web**
+- **Supabase local / pgTAP**
+- **Web E2E / Playwright y Supabase local**
+
+Si falla alguna, la fusión queda bloqueada. Abre la pestaña Checks del PR
+para revisar el paso marcado en rojo.
 
 Para reproducir la comprobación con Supabase CLI 2.115.0 y Docker:
 
