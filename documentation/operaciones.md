@@ -16,6 +16,10 @@ No guardes secretos en el repositorio. Las variables `EXPO_PUBLIC_*` se incorpor
 
 ## Validación
 
+En cada PR hacia `main`, `.github/workflows/client-pr.yml` verifica
+TypeScript en `shared`, web y móvil, ejecuta Vitest y compila Expo Web.
+La compilación usa valores sintéticos para Supabase y queda en el runner.
+
 ```bash
 pnpm --filter @helpdesk/shared build
 pnpm typecheck
