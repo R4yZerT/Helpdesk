@@ -1,9 +1,10 @@
-// RF-06 — Formulario de creación de ticket (sub-componente de CreateTicketScreen)
-import { StyleSheet,Text,TextInput,View } from 'react-native';
-import type { CreateTicketInput,Mesa,PrediccionCategoria,TicketCategoria } from '../../../../index.js';
-import { FilterDropdown,resolverMesaId,theme } from '../../../../index.js';
+// RF-06 — Formulario compartido de una solicitud.
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { CreateTicketInput, Mesa, PrediccionCategoria, TicketCategoria } from '../../../../index.js';
+import { FilterDropdown, formatPrioridad, resolverMesaId, theme } from '../../../../index.js';
 
 type Props = {
+  isWide: boolean;
   form: CreateTicketInput;
   errors: Partial<Record<keyof CreateTicketInput, string>>;
   touched: Record<string, boolean>;
@@ -17,126 +18,133 @@ type Props = {
   onApplySugerencia: () => void;
 };
 
-export function TicketForm({ form, errors, touched, categorias, mesas, sugerencia, iaLoading, onChange, onTouched, onSelectCategoria, onApplySugerencia }: Props) {
-  const sugerenciaCat = sugerencia ? categorias.find(c => c.id === sugerencia.categoriaId) : null;
-  const isSugerenciaAplicada = sugerencia ? form.categoriaId === sugerencia.categoriaId : false;
-  const mesaOptions = mesas.map(m => ({ value: m.id, label: m.nombre }));
-  const categoriaOptions = (form.mesaId ? categorias.filter(c => resolverMesaId(c.dominio, mesas) === form.mesaId).map(c => ({ value: c.id, label: `${c.subcategoria} · ${c.dominio}` })) : []);
-  const iaFuente = sugerencia?.fuente === 'beto' ? 'modelo BETO' : 'reglas locales';
+export function TicketForm({
+  isWide, form, errors, touched, categorias, mesas, sugerencia, iaLoading,
+  onChange, onTouched, onSelectCategoria, onApplySugerencia,
+}: Props) {
+  const mesaOptions = mesas.map(({ id, nombre }) => ({ value: id, label: nombre }));
+  const categoriaOptions = form.mesaId == null
+    ? []
+    : categorias.filter(c => resolverMesaId(c.dominio, mesas) === form.mesaId)
+      .map(c => ({ value: c.id, label: c.subcategoria }));
+  const suggestedCategory = categorias.find(c => c.id === sugerencia?.categoriaId);
+  const suggestedMesa = mesas.find(m => m.id === sugerencia?.mesaId);
+  const suggestionApplied = sugerencia != null && form.categoriaId === sugerencia.categoriaId
+    && form.mesaId === sugerencia.mesaId && form.prioridad === sugerencia.prioridad;
+  const suggestionChanges = sugerencia
+    ? [
+        form.mesaId !== sugerencia.mesaId && suggestedMesa?.nombre,
+        form.categoriaId !== sugerencia.categoriaId && suggestedCategory?.subcategoria,
+        form.prioridad !== sugerencia.prioridad && `Prioridad ${formatPrioridad(sugerencia.prioridad).toLowerCase()}`,
+      ].filter(Boolean).join(' · ')
+    : '';
 
   return (
-    <View style={s.wrapper}>
-      <Text style={s.label}>Asunto *</Text>
-      <TextInput
-        value={form.asunto}
-        onChangeText={(v) => onChange({ ...form, asunto: v })}
-        onBlur={() => onTouched({ ...touched, asunto: true })}
-        placeholder="Ej: No enciende el equipo del aula 301"
-        placeholderTextColor={theme.colors.mutedSoft}
-        style={s.input}
-        maxLength={200}
-      />
-      <Text style={s.hint}>{form.asunto.length}/200</Text>
-      {touched.asunto && errors.asunto ? <Text style={s.error}>{errors.asunto}</Text> : null}
-
-      <Text style={s.label}>Descripción *</Text>
-      <TextInput
-        value={form.descripcion}
-        onChangeText={(v) => onChange({ ...form, descripcion: v })}
-        onBlur={() => onTouched({ ...touched, descripcion: true })}
-        placeholder="Describe el problema con detalle (mín. 20 caracteres para activar la IA)"
-        placeholderTextColor={theme.colors.mutedSoft}
-        style={[s.input, s.textarea]}
-        multiline numberOfLines={5} maxLength={5000}
-      />
-      <Text style={s.hint}>{form.descripcion.length}/5000 · {form.descripcion.trim().length < 20 ? `faltan ${20 - form.descripcion.trim().length} caracteres para IA` : 'listo para analizar'}</Text>
-      {touched.descripcion && errors.descripcion ? <Text style={s.error}>{errors.descripcion}</Text> : null}
-
-      {/* Bloque IA */}
-      <View style={s.iaBlock}>
-        {iaLoading ? (
-          <View style={s.iaLoading}><Text style={s.iaLoadingText}>Analizando descripción…</Text></View>
-        ) : sugerencia && sugerenciaCat ? (
-          <View style={s.aiCard}>
-            <View style={s.aiHead}>
-              <Text style={s.aiTitle}>IA sugiere</Text>
-              <Text style={s.aiPct}>{Math.round(sugerencia.confianza * 100)}%</Text>
-              {isSugerenciaAplicada ? <Text style={s.aiApplied}>✓ Aplicada</Text> : null}
-            </View>
-            <Text style={s.aiText}>{sugerenciaCat.subcategoria} · {sugerenciaCat.dominio} · Prioridad {sugerencia.prioridad} · {iaFuente}</Text>
-            {!isSugerenciaAplicada ? (
-              <View style={s.aiRow}>
-                <Text style={s.aiBtn} onPress={onApplySugerencia}>Aplicar sugerencia</Text>
-                <Text style={s.aiHint}>o elige otra categoría abajo</Text>
-              </View>
-            ) : null}
-          </View>
-        ) : (
-          <View style={s.iaIdle}><Text style={s.iaIdleText}>✦ Escribe al menos 20 caracteres para activar IA</Text></View>
-        )}
-      </View>
-
-      <View style={s.dropdownRow}>
-        <FilterDropdown<number>
-          label="Dependencia *" value={form.mesaId ?? ''} options={mesaOptions} placeholder="Seleccionar dependencia"
-          onSelect={(v) => {
-            const id = v === '' ? null : Number(v);
-            onChange({ ...form, mesaId: id, categoriaId: id ? form.categoriaId : 0 });
-            onTouched({ ...touched, mesaId: true });
-          }}
+    <View style={s.form}>
+      <View style={s.field}>
+        <Text style={s.label}>Asunto *</Text>
+        <TextInput
+          accessibilityLabel="Asunto"
+          value={form.asunto}
+          onChangeText={asunto => onChange({ ...form, asunto })}
+          onBlur={() => onTouched({ ...touched, asunto: true })}
+          placeholder="Ej: No enciende el equipo del aula 301"
+          placeholderTextColor={theme.colors.muted}
+          style={s.input}
+          maxLength={200}
         />
-        <FilterDropdown<number>
-          label="Categoría *" value={form.categoriaId || ''} options={categoriaOptions} placeholder={form.mesaId ? 'Seleccionar categoría' : 'Elige dependencia primero'}
-          onSelect={(v) => {
-            if (v === '') { onChange({ ...form, categoriaId: 0 }); return; }
-            const cat = categorias.find(c => c.id === Number(v));
-            if (cat) onSelectCategoria(cat);
-            else onChange({ ...form, categoriaId: Number(v) });
-            onTouched({ ...touched, categoriaId: true });
-          }}
-        />
+        {touched.asunto && errors.asunto ? <Text accessibilityRole="alert" style={s.error}>{errors.asunto}</Text> : null}
       </View>
-      <Text style={s.sectionHint}>La IA sugiere dependencia y categoría. Al cambiar categoría, prioridad y dependencia se recalculan.</Text>
-      <Text style={s.sectionHint}>El técnico se asigna automáticamente según su carga activa y la urgencia del SLA.</Text>
-      {touched.categoriaId && errors.categoriaId ? <Text style={s.error}>{errors.categoriaId}</Text> : null}
-      {touched.mesaId && errors.mesaId ? <Text style={s.error}>{errors.mesaId}</Text> : null}
 
-      <View style={s.prioLockedRow}><Text style={s.sectionTitle}>Prioridad</Text><Text style={{ color: theme.colors.text }}>{form.prioridad}</Text></View>
-      <View style={s.prioLockedBox}>
-        <Text style={s.prioLockedText}>Asignada automáticamente por categoría</Text>
-        <Text style={s.prioLockedSub}>No editable · {form.prioridad === 'critica' ? 'SLA 60 min' : form.prioridad === 'alta' ? 'SLA 4 h' : form.prioridad === 'media' ? 'SLA 24 h' : 'SLA 72 h'}</Text>
+      <View style={s.field}>
+        <Text style={s.label}>Descripción *</Text>
+        <TextInput
+          accessibilityLabel="Descripción"
+          value={form.descripcion}
+          onChangeText={descripcion => onChange({ ...form, descripcion })}
+          onBlur={() => onTouched({ ...touched, descripcion: true })}
+          placeholder="Describe el problema con detalle"
+          placeholderTextColor={theme.colors.muted}
+          style={[s.input, s.textarea]}
+          multiline
+          numberOfLines={5}
+          maxLength={5000}
+        />
+        {touched.descripcion && errors.descripcion
+          ? <Text accessibilityRole="alert" style={s.error}>{errors.descripcion}</Text>
+          : <Text style={s.hint}>Indica qué falló, dónde y desde cuándo.</Text>}
       </View>
-      {touched.prioridad && errors.prioridad ? <Text style={s.error}>{errors.prioridad}</Text> : null}
+
+      <View style={[s.classification, isWide && s.classificationWide]} testID="ticket-create-classification">
+        <View style={[s.field, isWide && s.column]}>
+          <FilterDropdown<number>
+            label="Dependencia *"
+            value={form.mesaId ?? ''}
+            options={mesaOptions}
+            placeholder="Seleccionar"
+            onSelect={value => {
+              const mesaId = value === '' ? null : Number(value);
+              const keepsCategory = mesaId != null && mesaId === form.mesaId;
+              onChange({ ...form, mesaId, categoriaId: keepsCategory ? form.categoriaId : 0 });
+              onTouched({ ...touched, mesaId: true });
+            }}
+          />
+          {touched.mesaId && errors.mesaId ? <Text accessibilityRole="alert" style={s.error}>{errors.mesaId}</Text> : null}
+        </View>
+        <View style={[s.field, isWide && s.column]}>
+          <FilterDropdown<number>
+            label="Categoría *"
+            value={form.categoriaId || ''}
+            options={categoriaOptions}
+            placeholder="Seleccionar"
+            disabled={form.mesaId == null}
+            disabledPlaceholder="Elige una dependencia"
+            onSelect={value => {
+              const category = categorias.find(c => c.id === Number(value));
+              if (category) onSelectCategoria(category);
+              else onChange({ ...form, categoriaId: 0 });
+              onTouched({ ...touched, categoriaId: true });
+            }}
+          />
+          {touched.categoriaId && errors.categoriaId ? <Text accessibilityRole="alert" style={s.error}>{errors.categoriaId}</Text> : null}
+        </View>
+      </View>
+
+      {iaLoading ? (
+        <Text accessibilityLiveRegion="polite" style={s.hint} testID="ticket-create-suggestion">Buscando una clasificación…</Text>
+      ) : suggestionApplied ? (
+        <Text accessibilityLiveRegion="polite" style={s.hint} testID="ticket-create-suggestion">Clasificación sugerida por IA</Text>
+      ) : suggestedCategory && suggestedMesa && suggestionChanges ? (
+        <View style={s.suggestion} testID="ticket-create-suggestion">
+          <Text style={[s.hint, s.column]}>Sugerencia de IA · {suggestionChanges}</Text>
+          <Pressable onPress={onApplySugerencia} accessibilityRole="button" style={s.apply}>
+            <Text style={s.link}>Aplicar sugerencia</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {form.categoriaId ? <Text style={s.hint}>Prioridad automática · {formatPrioridad(form.prioridad)}</Text> : null}
+      {touched.prioridad && errors.prioridad ? <Text accessibilityRole="alert" style={s.error}>{errors.prioridad}</Text> : null}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  wrapper: { gap: 12 },
-  label: { fontSize: 12, fontWeight: '700', color: theme.colors.textSoft, letterSpacing: 0.2 },
-  input: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 13, color: theme.colors.text, backgroundColor: theme.colors.surfaceAlt, minHeight: 44 },
-  textarea: { minHeight: 120, textAlignVertical: 'top', paddingTop: 11 },
-  hint: { fontSize: 10, color: theme.colors.mutedSoft, textAlign: 'right', fontWeight: '600' },
-  error: { fontSize: 11, color: theme.colors.danger, fontWeight: '600' },
-  iaBlock: { minHeight: 44 },
-  iaLoading: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: theme.colors.surfaceAlt, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 12, padding: 12 },
-  iaLoadingText: { fontSize: 12, color: theme.colors.muted, fontWeight: '600' },
-  iaIdle: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: theme.colors.border, borderStyle: 'dashed', borderRadius: 12, padding: 12 },
-  iaIdleText: { fontSize: 11, color: theme.colors.muted, fontWeight: '600', lineHeight: 16 },
-  aiCard: { backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#DBEAFE', borderRadius: 12, padding: 12, gap: 6 },
-  aiHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  aiTitle: { fontSize: 11, fontWeight: '800', color: theme.colors.primaryDark, textTransform: 'uppercase', letterSpacing: 0.6, flex: 1 },
-  aiPct: { fontSize: 11, fontWeight: '800', color: theme.colors.primary, backgroundColor: '#DBEAFE', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
-  aiText: { fontSize: 12, color: theme.colors.textSoft, fontWeight: '600' },
-  aiRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
-  aiBtn: { backgroundColor: theme.colors.primary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, color: '#fff', fontWeight: '800', fontSize: 11 },
-  aiApplied: { fontSize: 11, color: theme.colors.success, fontWeight: '700' },
-  aiHint: { fontSize: 11, color: theme.colors.muted, fontWeight: '600' },
-  dropdownRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' as const },
-  sectionHint: { fontSize: 11, color: theme.colors.muted, marginTop: -6 },
-  sectionTitle: { fontSize: 12, fontWeight: '800', color: theme.colors.text },
-  prioLockedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  prioLockedBox: { backgroundColor: theme.colors.surfaceAlt, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 12, padding: 12, gap: 2 },
-  prioLockedText: { fontSize: 12, fontWeight: '700', color: theme.colors.textSoft },
-  prioLockedSub: { fontSize: 11, color: theme.colors.muted, lineHeight: 16 },
+  form: { gap: 16 },
+  field: { gap: 6, minWidth: 0 },
+  column: { flex: 1 },
+  label: { fontSize: 13, fontWeight: '700', color: theme.colors.text },
+  input: {
+    minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1,
+    borderColor: theme.colors.borderStrong, borderRadius: 12, backgroundColor: theme.colors.surface,
+    color: theme.colors.text, fontSize: 14,
+  },
+  textarea: { minHeight: 128, textAlignVertical: 'top' },
+  hint: { fontSize: 12, color: theme.colors.textSoft, lineHeight: 17 },
+  error: { fontSize: 12, color: theme.colors.danger, fontWeight: '600' },
+  classification: { gap: 12 },
+  classificationWide: { flexDirection: 'row', alignItems: 'flex-start' },
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  apply: { minHeight: 44, justifyContent: 'center' },
+  link: { color: theme.colors.primaryDark, fontWeight: '700', fontSize: 12 },
 });

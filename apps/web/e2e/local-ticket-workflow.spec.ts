@@ -21,7 +21,8 @@ async function newTicket(page: Page, title: string) {
   await page.getByRole('button', { name: /^Dependencia \*/ }).click();
   await page.getByRole('button', { name: 'TIC', exact: true }).click();
   await page.getByRole('button', { name: /^Categoría \*/ }).click();
-  await page.getByRole('button', { name: 'Conectividad y redes · tic', exact: true }).click();
+  await page.getByRole('button', { name: 'Conectividad y redes', exact: true }).click();
+  await expect(page.getByText(/20 caracteres/i)).toHaveCount(0);
   await page.getByLabel('Crear solicitud').click();
   await expect(page.getByText('Solicitud creada', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Entendido' }).click();
@@ -52,7 +53,10 @@ async function logout(page: Page) {
 test('el solicitante crea un ticket asignado, lo encuentra y lo cancela', async ({ page }) => {
   const title = `E2E cancelar ${randomUUID()}`;
   await newTicket(page, title);
-  await expect(page.getByText('Asignado — Técnico E2E', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('ticket-detail-summary')).toContainText('Técnico · Técnico E2E');
+  await expect(page.getByTestId('ticket-detail-status')).toHaveCount(1);
+  await expect(page.getByTestId('ticket-detail-dependency')).toHaveCount(1);
+  await expect(page.getByTestId('ticket-detail-sla')).toHaveCount(1);
   await page.getByText('Cancelar solicitud', { exact: true }).click();
   await expectStateChange(page, 'Sí, cerrar', 'cerrado');
   await expect(page.getByText('Reabrir ticket', { exact: true })).toBeVisible();

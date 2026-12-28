@@ -179,7 +179,6 @@ export function useCreateTicket(onDone?: () => void) {
     setErrors(errs);
     setTouched({ categoriaId: true, asunto: true, descripcion: true, prioridad: true, mesaId: true });
     if (Object.keys(errs).length > 0) {
-      setSubmitError(Object.values(errs)[0] ?? 'Revisa los campos marcados');
       return;
     }
     submitInFlightRef.current = true;
