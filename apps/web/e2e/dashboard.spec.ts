@@ -8,7 +8,10 @@ test.skip(!C, 'Requiere E2E_JEFE_USER / E2E_JEFE_PASS');
 test('KPIs visibles y export CSV avisa', async ({ page }) => {
   await loginComo(page, C!.user, C!.pass);
   await expect(page.getByText('Tickets abiertos')).toBeVisible({ timeout: 20_000 });
-  await page.getByText('Exportar CSV').click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: /^Exportar:/ }).click();
+  await page.getByRole('button', { name: 'CSV', exact: true }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.csv$/);
   await expect(page.getByText(/CSV listo|CSV generado/)).toBeVisible({ timeout: 20_000 });
 });
 

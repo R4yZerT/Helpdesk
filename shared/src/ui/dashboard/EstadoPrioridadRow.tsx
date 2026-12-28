@@ -12,14 +12,15 @@ type Props = {
 
 export function EstadoPrioridadRow({ porEstado, porPrioridad, isWide }: Props) {
   return (
-    <View style={[s.twoCol, !isWide && s.twoColCollapsed]}>
-      <View style={{ flex: 7 }}><DonutEstado data={porEstado} /></View>
-      <View style={{ flex: 5 }}><BarsPrioridad data={porPrioridad} /></View>
+    <View style={[s.twoCol, !isWide && s.twoColCollapsed]} testID="dashboard-distributions">
+      <View style={s.panel}><DonutEstado data={porEstado} /></View>
+      <View style={s.panel}><BarsPrioridad data={porPrioridad} /></View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
   twoCol: { flexDirection: 'row', gap: 12 },
+  panel: { flex: 1, minWidth: 0 },
   twoColCollapsed: { flexDirection: 'column' },
 });
