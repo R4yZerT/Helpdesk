@@ -27,6 +27,21 @@ pnpm test
 python3 -B -m unittest discover -s ml/tests -v
 ```
 
+El workflow `.github/workflows/web-e2e-pr.yml` prueba el inicio de sesión,
+alta, cancelación, cierre, reapertura e historial de tickets en cada PR a
+`main`. Playwright ejecuta Chromium contra la exportación de Expo y una
+instancia local desechable de Supabase. Las cuentas se provisionan en el
+runner y el build no se publica.
+
+Para reproducir el flujo con una instancia local nueva:
+
+```bash
+pnpm --filter web exec playwright install chromium
+pnpm exec supabase start
+pnpm exec tsx scripts/run-web-e2e-local.ts
+pnpm exec supabase stop
+```
+
 Para las pruebas web, configura cuentas dedicadas y un proyecto de prueba. `pnpm test:e2e` puede crear o modificar tickets. Consulta la [guía web](../apps/web/README.md). Las pruebas de tipos y la exportación de Expo no sustituyen las pruebas en dispositivos físicos.
 
 ```bash
