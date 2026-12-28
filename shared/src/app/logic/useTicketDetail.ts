@@ -60,7 +60,7 @@ export function useTicketDetail(id: string) {
       } catch (e) { reportError(e, { flujo: 'detalle-mesas' }); }
       try {
         const cats = await fetchCategorias(supabase);
-        setCategorias(Object.fromEntries(cats.map((c) => [c.id, `${c.dominio} · ${c.subcategoria}`])));
+        setCategorias(Object.fromEntries(cats.map((c) => [c.id, c.subcategoria])));
       } catch (e) { reportError(e, { flujo: 'detalle-categorias' }); }
       try {
         const ids = [d.ticket.tecnicoAsignadoId, d.ticket.usuarioId, ...d.estados.flatMap((e) => [e.tecnicoDe, e.tecnicoPara, e.usuarioId])].filter((x): x is string => !!x);
