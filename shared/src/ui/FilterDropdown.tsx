@@ -1,6 +1,6 @@
 // Lista desplegable discreta — anclada debajo del trigger, angosta
 import * as React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { theme } from './theme.js';
 import { suscribirCerrarDropdowns } from './dropdown-bus.js';
@@ -59,7 +59,7 @@ export function FilterDropdown<T extends string | number | boolean>({
   // Cierre al cambiar la URL (navegación web: React Navigation usa History API).
   // Red de seguridad independiente del blur y del bus.
   React.useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const handler = () => setOpen(false);
     window.addEventListener('popstate', handler);
     return () => window.removeEventListener('popstate', handler);

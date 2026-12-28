@@ -36,15 +36,25 @@ export async function marcarTodasLeidas(client: SupabaseClient):Promise<void>{
   if(error) throw new Error(error.message);
 }
 
-// Realtime: suscribe a nuevas notificaciones del usuario actual
-export function subscribeNotificaciones(client: SupabaseClient, onInsert:(n:Notificacion)=>void){
-  const ch=client.channel('notificaciones-own')
-    .on('postgres_changes', {event:'INSERT', schema:'public', table:'notificaciones'}, (payload:any)=>{
-      const r=payload.new as any;
-      onInsert({ id:r.id, usuario_id:r.usuario_id, tipo:r.tipo, titulo:r.titulo, cuerpo:r.cuerpo, ticket_id:r.ticket_id, leida:r.leida, creado_en:r.creado_en } as Notificacion);
+let notificationSubscriptionSequence = 0;
+
+// Realtime conserva el canal por nombre hasta que termina de cerrarlo.
+export function subscribeNotificaciones(client: SupabaseClient, onInsert: (n: Notificacion) => void) {
+  const topic = `notificaciones-own-${Date.now()}-${++notificationSubscriptionSequence}`;
+  let active = true;
+  const channel = client.channel(topic)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notificaciones' }, (payload) => {
+      if (!active) return;
+      const { id, usuario_id, tipo, titulo, cuerpo, ticket_id, leida, creado_en } = payload.new as Notificacion;
+      onInsert({ id, usuario_id, tipo, titulo, cuerpo, ticket_id, leida, creado_en });
     })
     .subscribe();
-  return ()=>{ client.removeChannel(ch); };
+
+  return () => {
+    if (!active) return;
+    active = false;
+    void client.removeChannel(channel);
+  };
 }
 
 // push_tokens
