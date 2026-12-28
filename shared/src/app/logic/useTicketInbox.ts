@@ -1,3 +1,4 @@
+import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EstadoTicket, ListAssignedParams, ListMyTicketsResult, PrioridadTicket } from '../../index.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -68,11 +69,11 @@ export function useTicketInbox(
   }, [supabase, list, name, estado, prioridad, query, reportError]);
 
   const reload = useRef(fetchPage);
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     reload.current = fetchPage;
     void fetchPage(0);
     return () => { latestRequest.current++; };
-  }, [fetchPage]);
+  }, [fetchPage]));
 
   useEffect(() => {
     let active = true;
