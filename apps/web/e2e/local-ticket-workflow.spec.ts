@@ -48,7 +48,7 @@ async function logout(page: Page) {
 test('el solicitante crea un ticket asignado, lo encuentra y lo cancela', async ({ page }) => {
   const title = `E2E cancelar ${randomUUID()}`;
   await newTicket(page, title);
-  await expect(page.getByText('Técnico E2E', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Asignado — Técnico E2E', { exact: true })).toBeVisible();
   await page.getByText('Cancelar solicitud', { exact: true }).click();
   await page.getByRole('button', { name: 'Sí, cerrar' }).click();
   await expect(page.getByText('Cerrado', { exact: true }).first()).toBeVisible();
@@ -62,7 +62,7 @@ test('el técnico cierra el ticket y el solicitante lo reabre con historial', as
   await logout(page);
 
   await loginComo(page, technician.user, technician.pass);
-  await page.getByLabel('Buscar bandeja técnico').fill(title);
+  await page.getByLabel('Buscar solicitudes').fill(title);
   await page.getByText(title, { exact: true }).filter({ visible: true }).click();
   await page.getByRole('button', { name: 'Solucionar incidente' }).click();
   await page.getByPlaceholder(/Describe la solución/).fill(solution);
