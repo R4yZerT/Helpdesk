@@ -60,6 +60,7 @@ describe('H7 observabilidad en rutas críticas', () => {
     const faltantes = FLUJOS_CRITICOS.filter((rel) => {
       const hooks: Record<string, string> = {
         CreateTicketScreen: 'useCreateTicket',
+        MisSolicitudesScreen: 'useTicketInbox',
         AdminUsuariosScreen: 'useAdminUsuarios',
         AdminMesasScreen: 'useAdminMesas',
         AdminCategoriasScreen: 'useAdminCategorias',
