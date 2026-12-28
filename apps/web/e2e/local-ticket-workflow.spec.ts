@@ -81,3 +81,9 @@ test('el técnico cierra el ticket y el solicitante lo reabre con historial', as
   await page.getByText(/^Historial \(/).click();
   await expect(page.getByText('Cerrado → Devuelto', { exact: true })).toBeVisible();
 });
+
+test('falla deliberadamente para verificar la regla de fusión de main', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('Ingresar')).toBeVisible();
+  expect(false, 'Fallo deliberado del check Web E2E').toBe(true);
+});
