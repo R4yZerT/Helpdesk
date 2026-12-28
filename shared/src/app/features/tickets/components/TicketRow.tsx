@@ -1,73 +1,135 @@
-// RF-08 — Tarjeta de ticket (reutilizable en MisSolicitudes / Bandeja)
-import { Pressable,StyleSheet,Text,View } from 'react-native';
-import type { Ticket } from '../../../../index.js';
-import { Badge,Card,formatSlaRestante,getSlaEstado,getSlaMinutosRestantes,getSlaVencimiento,TecnicoChip,theme } from '../../../../index.js';
+// RF-08/RF-12 — Fila compartida de tickets.
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Badge, formatEstado, formatPrioridad, formatSlaRestante, getSlaEstado, getSlaMinutosRestantes,
+  getSlaVencimiento, theme, type EstadoTicket, type Ticket,
+} from '../../../../index.js';
 
 type Props = {
   ticket: Ticket;
-  mesaName: (id: number | null) => string;
-  tecnicoNombres: Record<string, string>;
+  dependency: string;
+  isWide: boolean;
+  technician?: boolean;
+  selected?: boolean;
   onPress: () => void;
 };
 
-function prioridadTone(p: string) {
-  if (p === 'critica') return 'accent' as const;
-  if (p === 'alta') return 'danger' as const;
-  if (p === 'media') return 'warning' as const;
-  return 'success' as const;
-}
-function estadoTone(e: string) {
-  if (e === 'abierto') return 'muted' as const;
-  if (e === 'en_proceso') return 'info' as const;
-  if (e === 'solucionado') return 'success' as const;
-  if (e === 'cerrado') return 'ink' as const;
-  if (e === 'devuelto') return 'danger' as const;
-  if (e === 'programado') return 'warning' as const;
-  return 'muted' as const;
-}
-function prettyEstado(e: string) { return e.replace('_', ' '); }
+const statusTone: Record<EstadoTicket, Parameters<typeof Badge>[0]['tone']> = {
+  abierto: 'muted', en_proceso: 'info', programado: 'info',
+  solucionado: 'success', cerrado: 'ink', devuelto: 'warning',
+};
 
-function slaBadge(ticket: Ticket) {
+function ticketDeadline(ticket: Ticket) {
   if (ticket.estado === 'cerrado' || ticket.estado === 'solucionado') return null;
-  const venceIso = (ticket as Ticket & { slaVenceEn?: string | null }).slaVenceEn ?? getSlaVencimiento(ticket.creadoEn, ticket.prioridad as any).toISOString();
-  const estado = getSlaEstado({ creadoEn: ticket.creadoEn, prioridad: ticket.prioridad as any, estado: ticket.estado, venceEn: venceIso });
-  const rest = getSlaMinutosRestantes(venceIso);
-  if (estado === 'vencido') return <Badge label={`Vencido · ${formatSlaRestante(Math.floor(rest))}`} tone="danger" />;
-  if (estado === 'por_vencer') return <Badge label={`Por vencer · ${formatSlaRestante(Math.floor(rest))}`} tone="warning" />;
-  return null;
+  const deadline = ticket.slaVenceEn ?? getSlaVencimiento(ticket.creadoEn, ticket.prioridad).toISOString();
+  const now = new Date();
+  const state = getSlaEstado({ ...ticket, venceEn: deadline, ahora: now });
+  const minutes = getSlaMinutosRestantes(deadline, now);
+  const label = minutes === 0 ? 'Menos de 1 min' : formatSlaRestante(minutes);
+  return { state, label };
 }
 
-export function TicketRow({ ticket, mesaName, tecnicoNombres, onPress }: Props) {
+export function TicketListHeader({ technician = false }: { technician?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.cardPress, pressed && { opacity: 0.96, transform: [{ scale: 0.992 }] }]} accessibilityRole="button" accessibilityLabel={`Ticket ${ticket.numero} ${ticket.asunto}`}>
-      <Card style={s.card}>
-        <View style={s.cardTop}>
-          <Text style={s.numero}>#{String(ticket.numero).padStart(4, '0')}</Text>
-          <View style={s.badges}>
-            <Badge label={ticket.prioridad} tone={prioridadTone(ticket.prioridad)} />
-            <Badge label={prettyEstado(ticket.estado)} tone={estadoTone(ticket.estado)} />
-            {slaBadge(ticket)}
-          </View>
+    <View style={s.header} testID="ticket-inbox-columns">
+      <Text style={[s.heading, s.subject]}>Ticket</Text>
+      <Text style={[s.heading, s.dependency]}>Dependencia</Text>
+      <Text style={[s.heading, s.state]}>Estado</Text>
+      {technician ? <>
+        <Text style={[s.heading, s.priority]}>Prioridad</Text>
+        <Text style={[s.heading, s.deadline]}>Plazo</Text>
+      </> : null}
+    </View>
+  );
+}
+
+export function TicketListFooter({ loadingMore, hasMore, failed, onEndReached, onRefresh }: {
+  loadingMore: boolean;
+  hasMore: boolean;
+  failed: boolean;
+  onEndReached: () => void;
+  onRefresh: () => void;
+}) {
+  if (loadingMore) return <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Cargando más tickets" />;
+  if (!hasMore && !failed) return null;
+  return (
+    <Pressable onPress={failed ? onRefresh : onEndReached} accessibilityRole="button" style={s.more}>
+      <Text style={s.moreText}>{failed ? 'Volver a cargar' : 'Cargar más'}</Text>
+    </Pressable>
+  );
+}
+
+export function TicketRow({ ticket, dependency, isWide, technician = false, selected, onPress }: Props) {
+  const status = formatEstado(ticket.estado);
+  const priority = formatPrioridad(ticket.prioridad);
+  const deadline = technician ? ticketDeadline(ticket) : null;
+  const displayDeadline = deadline && (isWide || deadline.state !== 'vigente');
+  const deadlineText = displayDeadline ? deadline.label : null;
+  const deadlineStyle = deadline?.state === 'vencido' ? s.overdue : deadline?.state === 'por_vencer' ? s.warning : s.meta;
+  const statusBadge = (
+    <View style={isWide ? s.state : s.compactStatus} testID="ticket-inbox-status">
+      <Badge label={status} tone={statusTone[ticket.estado]} />
+    </View>
+  );
+
+  return (
+    <Pressable onPress={onPress} accessibilityRole={selected === undefined ? 'button' : 'checkbox'}
+      accessibilityState={selected === undefined ? undefined : { checked: selected }}
+      aria-checked={selected}
+      accessibilityLabel={selected === undefined ? `Ticket ${ticket.numero} ${ticket.asunto}` : `Seleccionar ticket #${ticket.numero} ${ticket.asunto}`}
+      accessibilityHint={[status, dependency, technician ? priority : null, deadlineText].filter(Boolean).join(' · ')}
+      style={({ pressed }) => [s.row, isWide && s.rowWide, selected && s.selected, pressed && s.pressed]}
+      testID="ticket-inbox-row">
+      <View style={[s.titleBlock, isWide && s.subject]}>
+        {selected !== undefined ? <Text accessible={false} style={s.checkbox}>{selected ? '☑' : '☐'}</Text> : null}
+        <View style={s.titleText}>
+          <Text style={s.number}>#{String(ticket.numero).padStart(4, '0')}</Text>
+          <Text numberOfLines={2} style={s.title}>{ticket.asunto}</Text>
         </View>
-        <Text style={s.asunto} numberOfLines={2}>{ticket.asunto}</Text>
-        <Text style={s.desc} numberOfLines={2}>{ticket.descripcion}</Text>
-        <View style={s.metaRow}>
-          <Text style={s.meta}>{mesaName(ticket.mesaId)} · {new Date(ticket.creadoEn).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}</Text>
-          <TecnicoChip nombre={ticket.tecnicoAsignadoId ? (tecnicoNombres[ticket.tecnicoAsignadoId] ?? 'Técnico asignado') : null} />
+        {!isWide ? statusBadge : null}
+      </View>
+      {isWide ? <Text style={[s.meta, s.dependency]} numberOfLines={2}>{dependency}</Text> : null}
+      {isWide ? statusBadge : null}
+      {isWide ? (
+        technician ? <>
+          <Text style={[s.meta, s.priority]}>{priority}</Text>
+          <Text style={[deadlineStyle, s.deadline]} testID="ticket-inbox-deadline">{deadlineText ?? '—'}</Text>
+        </> : null
+      ) : (
+        <View style={s.context}>
+          <Text style={s.meta}>{technician ? `${dependency} · ${priority}` : dependency}</Text>
+          {deadlineText ? <Text style={deadlineStyle} testID="ticket-inbox-deadline">{deadlineText}</Text> : null}
         </View>
-      </Card>
+      )}
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  cardPress: { flex: 1 },
-  card: { gap: 10, padding: 16 },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  numero: { fontSize: 12, fontWeight: '800', color: theme.colors.muted, letterSpacing: 0.6, fontFamily: theme.font.mono },
-  badges: { flexDirection: 'row', gap: 6 },
-  asunto: { fontSize: 14, fontWeight: '800', color: theme.colors.text, lineHeight: 19, letterSpacing: -0.2 },
-  desc: { fontSize: 12, color: theme.colors.muted, lineHeight: 17 },
-  metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  meta: { fontSize: 10, color: theme.colors.mutedSoft, fontWeight: '600', letterSpacing: 0.3 },
+  header: { flexDirection: 'row', gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
+  heading: { fontSize: 12, fontWeight: '700', color: theme.colors.muted },
+  row: {
+    paddingHorizontal: 14, paddingVertical: 12, gap: 8, borderBottomWidth: 1,
+    borderColor: theme.colors.border, backgroundColor: theme.colors.surface,
+  },
+  rowWide: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  subject: { flex: 1, minWidth: 0 },
+  dependency: { width: 124 },
+  state: { width: 102, alignItems: 'flex-start' },
+  priority: { width: 84 },
+  deadline: { width: 116 },
+  selected: { backgroundColor: theme.colors.primarySoft },
+  pressed: { backgroundColor: theme.colors.surfaceAlt },
+  titleBlock: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  titleText: { flex: 1, minWidth: 0, gap: 2 },
+  checkbox: { fontSize: 19, color: theme.colors.primaryDark },
+  number: { fontSize: 11, color: theme.colors.muted, fontFamily: theme.font.mono },
+  title: { fontSize: 14, lineHeight: 19, fontWeight: '700', color: theme.colors.text },
+  compactStatus: { alignSelf: 'center' },
+  context: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 4 },
+  meta: { fontSize: 12, color: theme.colors.textSoft, lineHeight: 17 },
+  warning: { fontSize: 12, color: theme.colors.accentStrong, fontWeight: '700' },
+  overdue: { fontSize: 12, color: theme.colors.danger, fontWeight: '700' },
+  more: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  moreText: { color: theme.colors.primaryDark, fontSize: 13, fontWeight: '700' },
 });
