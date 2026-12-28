@@ -1,5 +1,6 @@
 // RF-07 — Selector de adjuntos (web: input file, nativo: DocumentPicker) — sub-componente de CreateTicketScreen
 import { Platform,Pressable,Text,View } from 'react-native';
+import { theme } from '../../../../ui/theme.js';
 
 type Props = {
   adjuntos: { name: string; size: number; type: string; file: Blob }[];
@@ -16,13 +17,12 @@ export function AdjuntoPicker({ adjuntos, adjuntoError, fileInputRef, onPickFile
     <View style={{ gap: 8 }}>
       <Pressable
         onPress={() => { if (Platform.OS === 'web') { fileInputRef.current?.click?.(); } else { void onPickNative(); } }}
-        style={{ borderWidth: 2, borderColor: '#334155', borderStyle: 'dashed', borderRadius: 12, backgroundColor: '#F8FAFC', padding: 18, alignItems: 'center', gap: 4 }}
+        style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 12, borderWidth: 1, borderColor: theme.colors.borderStrong, borderRadius: 10 }}
         accessibilityRole="button" accessibilityLabel="Seleccionar adjuntos"
       >
-        <Text style={{ fontSize: 18, color: '#94A3B8' }}>⤒</Text>
-        <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>Adjuntos (opcional) — tocar para cargar</Text>
-        <Text style={{ fontSize: 11, color: '#64748B', textAlign: 'center' }}>Imágenes, PDF o Word (DOC/DOCX) · 10 MB máx · 5 máx {adjuntos.length ? `· ${adjuntos.length} seleccionado(s)` : ''}</Text>
+        <Text style={{ fontSize: 13, fontWeight: '700', color: theme.colors.primaryDark }}>Adjuntar archivos</Text>
       </Pressable>
+      <Text style={{ fontSize: 12, color: theme.colors.textSoft }}>Imágenes, PDF o Word · hasta 5 archivos de 10 MB</Text>
       {Platform.OS === 'web' ? (
         <View style={{ display: 'none' } as unknown as object}>
           <input

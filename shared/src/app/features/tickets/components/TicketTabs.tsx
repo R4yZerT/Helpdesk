@@ -40,7 +40,7 @@ export function TicketTabs({ detail, activeTab, tecnicoNombres, mesas, categoria
     <View style={styles.tabsWrap}>
       <View style={styles.tabRow}>
         {(['comentarios', 'historial', 'archivos'] as const).map((t) => (
-          <Pressable key={t} onPress={() => onTabChange(t)} style={[styles.tab, activeTab === t && styles.tabActive]}>
+          <Pressable key={t} onPress={() => onTabChange(t)} accessibilityRole="tab" accessibilityState={{ selected: activeTab === t }} style={[styles.tab, activeTab === t && styles.tabActive]}>
             <Text style={[styles.tabText, activeTab === t && styles.tabTextActive]}>{t === 'comentarios' ? `Comentarios (${comentarios.length})` : t === 'historial' ? `Historial (${estados.length + 1})` : `Archivos (${adjuntos.length})`}</Text>
           </Pressable>
         ))}
@@ -70,9 +70,11 @@ export function TicketTabs({ detail, activeTab, tecnicoNombres, mesas, categoria
         )}
       </View>
 
-      <View style={styles.composer}>
-        <TicketCommentComposer mensaje={mensaje} onChange={onMensajeChange} interno={interno} onInternoChange={onInternoChange} canInternal={canInternal} sending={sending} error={sendError} onSend={onSend} canComment={canComment} />
-      </View>
+      {activeTab === 'comentarios' ? (
+        <View style={styles.composer}>
+          <TicketCommentComposer mensaje={mensaje} onChange={onMensajeChange} interno={interno} onInternoChange={onInternoChange} canInternal={canInternal} sending={sending} error={sendError} onSend={onSend} canComment={canComment} />
+        </View>
+      ) : null}
     </View>
   );
 }
