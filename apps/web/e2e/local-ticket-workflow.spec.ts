@@ -38,6 +38,10 @@ async function expectStateChange(page: Page, label: string, state: string) {
     page.getByText(label, { exact: true }).filter({ visible: true }).click(),
   ]);
   expect(response.ok()).toBe(true);
+  const result = await response.json();
+  const ticket = Array.isArray(result) ? result[0] : result;
+  expect(ticket?.estado).toBe(state);
+  return ticket;
 }
 
 async function logout(page: Page) {
@@ -50,8 +54,7 @@ test('el solicitante crea un ticket asignado, lo encuentra y lo cancela', async 
   await newTicket(page, title);
   await expect(page.getByText('Asignado — Técnico E2E', { exact: true })).toBeVisible();
   await page.getByText('Cancelar solicitud', { exact: true }).click();
-  await page.getByRole('button', { name: 'Sí, cerrar' }).click();
-  await expect(page.getByText('Cerrado', { exact: true }).first()).toBeVisible();
+  await expectStateChange(page, 'Sí, cerrar', 'cerrado');
   await expect(page.getByText('Reabrir ticket', { exact: true })).toBeVisible();
 });
 
@@ -66,15 +69,15 @@ test('el técnico cierra el ticket y el solicitante lo reabre con historial', as
   await page.getByText(title, { exact: true }).filter({ visible: true }).click();
   await page.getByRole('button', { name: 'Solucionar incidente' }).click();
   await page.getByPlaceholder(/Describe la solución/).fill(solution);
-  await expectStateChange(page, 'Cerrado', 'cerrado');
-  await expect(page.getByText('Cerrado', { exact: true }).first()).toBeVisible();
+  const closed = await expectStateChange(page, 'Cerrado', 'cerrado');
+  expect(closed.solucion_aplicada).toBe(solution);
+  await expect(page.getByPlaceholder(/Describe la solución/)).toBeHidden();
   await logout(page);
 
   await loginComo(page, requester.user, requester.pass);
   await page.getByText(title, { exact: true }).filter({ visible: true }).click();
-  await expect(page.getByText(solution, { exact: true }).filter({ visible: true }).first()).toBeVisible();
-  await expectStateChange(page, 'Reabrir ticket', 'devuelto');
-  await expect(page.getByText('Devuelto', { exact: true }).first()).toBeVisible();
+  const reopened = await expectStateChange(page, 'Reabrir ticket', 'devuelto');
+  expect(reopened.solucion_aplicada).toBe(solution);
   await page.getByText(/^Historial \(/).click();
   await expect(page.getByText('Cerrado → Devuelto', { exact: true })).toBeVisible();
 });
