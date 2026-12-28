@@ -6,9 +6,12 @@ import { fileURLToPath } from 'node:url';
 import * as TestRenderer from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
 
+const platform = vi.hoisted(() => ({ OS: 'ios' }));
+
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
   Modal: 'Modal',
+  Platform: platform,
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   Text: 'Text',
@@ -20,15 +23,53 @@ vi.mock('react-native', () => ({
   },
 }));
 
+vi.mock('@react-navigation/native', () => ({ useNavigation: () => null }));
+
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { CalendarDatePicker } = await import('./ui/CalendarDatePicker.js');
+const { FilterDropdown } = await import('./ui/FilterDropdown.js');
 const { FilterToolbar } = await import('./ui/FilterToolbar.js');
 const PROJECT_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 function leerArchivo(relativePath: string): string {
   return readAppSource(resolve(PROJECT_ROOT, relativePath));
 }
+
+describe('FilterDropdown compartido', () => {
+  const dropdown = React.createElement(FilterDropdown, {
+    label: 'Estado', value: 'abierto', options: [{ value: 'abierto', label: 'Abierto' }], onSelect: vi.fn(),
+  });
+
+  it.each(['android', 'ios'])('permite montar en %s con un window sin API de historial', (os) => {
+    platform.OS = os;
+    vi.stubGlobal('window', {});
+    try {
+      let renderer!: TestRenderer.ReactTestRenderer;
+      TestRenderer.act(() => { renderer = TestRenderer.create(dropdown); });
+      expect(renderer.root.findByProps({ accessibilityLabel: 'Estado: Abierto' })).toBeDefined();
+      TestRenderer.act(() => renderer.unmount());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('registra y retira el listener de popstate en web', () => {
+    platform.OS = 'web';
+    const addEventListener = vi.fn();
+    const removeEventListener = vi.fn();
+    vi.stubGlobal('window', { addEventListener, removeEventListener });
+    try {
+      let renderer!: TestRenderer.ReactTestRenderer;
+      TestRenderer.act(() => { renderer = TestRenderer.create(dropdown); });
+      expect(addEventListener).toHaveBeenCalledExactlyOnceWith('popstate', expect.any(Function));
+      TestRenderer.act(() => renderer.unmount());
+      expect(removeEventListener).toHaveBeenCalledExactlyOnceWith('popstate', addEventListener.mock.calls[0][1]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('CalendarDatePicker compartido', () => {
   it('abre el calendario y emite la fecha seleccionada en formato ISO', () => {

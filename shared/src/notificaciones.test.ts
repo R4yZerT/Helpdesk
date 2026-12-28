@@ -63,6 +63,61 @@ describe('notificaciones realtime', () => {
     unsub();
     expect(removeChannel).toHaveBeenCalled();
   });
+
+  it('permite dos campanas y un remontaje mientras el primer canal sigue cerrándose', () => {
+    type InsertHandler = (payload: { new: { id: number } }) => void;
+    const channels = new Map<string, {
+      on: (event: string, filter: unknown, handler: InsertHandler) => unknown;
+      subscribe: () => unknown;
+      emit: (id: number) => void;
+    }>();
+    const client = {
+      channel(topic: string) {
+        const existing = channels.get(topic);
+        if (existing) return existing;
+        let subscribed = false;
+        let onInsert: InsertHandler;
+        const channel = {
+          on(_event: string, _filter: unknown, handler: InsertHandler) {
+            if (subscribed) throw new Error('cannot add postgres_changes callbacks after subscribe()');
+            onInsert = handler;
+            return channel;
+          },
+          subscribe() {
+            subscribed = true;
+            return channel;
+          },
+          emit(id: number) { onInsert({ new: { id } }); },
+        };
+        channels.set(topic, channel);
+        return channel;
+      },
+      // Keep the channel cached to simulate the SDK waiting for a leave acknowledgement.
+      removeChannel: vi.fn(() => new Promise(() => {})),
+    };
+    const first = vi.fn();
+    const second = vi.fn();
+    const remounted = vi.fn();
+
+    const cleanupFirst = subscribeNotificaciones(client as never, first);
+    const cleanupSecond = subscribeNotificaciones(client as never, second);
+    cleanupFirst();
+    cleanupFirst();
+    const cleanupRemounted = subscribeNotificaciones(client as never, remounted);
+
+    const [firstChannel, secondChannel, remountedChannel] = [...channels.values()];
+    expect(channels.size).toBe(3);
+    firstChannel.emit(1);
+    secondChannel.emit(2);
+    remountedChannel.emit(3);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }));
+    expect(remounted).toHaveBeenCalledWith(expect.objectContaining({ id: 3 }));
+
+    cleanupSecond();
+    cleanupRemounted();
+    expect(client.removeChannel.mock.calls).toEqual([[firstChannel], [secondChannel], [remountedChannel]]);
+  });
 });
 
 describe('notificaciones push_tokens', () => {
