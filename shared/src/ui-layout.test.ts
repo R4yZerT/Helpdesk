@@ -119,7 +119,6 @@ describe('navegación y headers sin duplicación local', () => {
 
   it('las pantallas migradas usan ScreenHeader', () => {
     const pantallas = [
-      'apps/mobile/src/features/tecnico/BandejaTecnicoScreen.tsx',
       'apps/mobile/src/features/admin/AdminMesasScreen.tsx',
       'apps/mobile/src/features/admin/AdminUsuariosScreen.tsx',
       'apps/web/src/features/admin/AdminMesasScreen.tsx',
@@ -127,6 +126,14 @@ describe('navegación y headers sin duplicación local', () => {
     ];
     const faltantes = pantallas.filter((rel) => !leer(rel).includes('ScreenHeader'));
     expect(faltantes).toEqual([]);
+  });
+
+  it('las bandejas usan el encabezado de tickets compartido', () => {
+    for (const path of [
+      'apps/mobile/src/features/tecnico/BandejaTecnicoScreen.tsx',
+      'apps/web/src/features/tickets/MisSolicitudesScreen.tsx',
+      'apps/web/src/features/admin/AdminMesaTicketsScreen.tsx',
+    ]) expect(leer(path)).toContain('<TicketInboxHeader');
   });
 
   it('las pantallas admin comparten loading, empty state y paginación', () => {

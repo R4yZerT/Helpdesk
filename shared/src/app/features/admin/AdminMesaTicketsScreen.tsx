@@ -1,4 +1,5 @@
 import { useWindowDimensions } from 'react-native';
+import { TicketInboxHeader, TicketListActions } from '../tickets/components/TicketInboxHeader';
 import { TicketListHeader, TicketRow } from '../tickets/components/TicketRow';
 import { TicketFilters } from '../tickets/components/TicketFilters';
 import { useAdminMesaTickets } from '../../logic/useAdminMesaTickets.js';
@@ -53,27 +54,27 @@ export function AdminMesaTicketsScreen({ navigation }: Props) {
   return (
     <View style={s.wrap}>
       {errorMsg? <View style={s.header}><Text style={s.error}>{errorMsg}</Text></View>:null}
-      <View style={s.header}>
-        <Text accessibilityRole="header" style={s.h1}>Tickets de la dependencia</Text>
-        <Text style={s.subtitle}>Consulta y gestiona las solicitudes de tu mesa.</Text>
-      </View>
+      <TicketInboxHeader title="Tickets de la dependencia" subtitle="Consulta y gestiona las solicitudes de tu mesa." />
       <TicketFilters isWide={width >= 1024} q={q} setQ={setQ} estado={estado} setEstado={setEstado}
         prioridad={(prioridadFilter as never) || ''} setPrioridad={setPrioridadFilter}
         categoriaId={categoriaId} setCategoriaId={setCategoriaId} categorias={categorias}
         desde={desde} setDesde={setDesde} hasta={hasta} setHasta={setHasta}
         total={total} clearSearch={clearSearch} clearFilters={clearFilters}
-        extraFilterCount={Number(!!tecnicoFilter) + Number(!!asignacionFilter)}>
+        extraFilterCount={Number(!!tecnicoFilter) + Number(!!asignacionFilter)}
+        listActions={<TicketListActions selectionMode={modoBulk}
+          hasVisible={tickets.length > 0} allVisibleSelected={tickets.length > 0 && tickets.every(t => seleccion.includes(t.id))}
+          onSelectVisible={() => setSeleccion(previous => {
+            const visible = tickets.map(t => t.id);
+            return visible.every(id => previous.includes(id))
+              ? previous.filter(id => !visible.includes(id))
+              : [...new Set([...previous, ...visible])];
+          })} exports={{ CSV: onExportCsv, PNG: onExportPng, PDF: onExportPdf }}
+          onToggleSelection={() => { setModoBulk(v => !v); setSeleccion([]); setResultadoBulk(null); }} />}>
         <View style={s.adminFilters}>
           <FilterDropdown label="Técnico" value={tecnicoFilter as never} options={[{ value: '' as never, label: 'Todos' }, ...tecnicos.map(t=> ({ value: t.id as never, label: (t.full_name ?? t.email ?? t.id) }))]} onSelect={v=> { setTecnicoFilter(v as string); if (v) setAsignacionFilter(''); }} placeholder="Todos" />
           <FilterDropdown label="Asignación" value={asignacionFilter as never} options={[{ value: '' as never, label: 'Todas' }, { value: 'asignadas' as never, label: 'Asignadas' }, { value: 'no_asignadas' as never, label: 'Sin asignar' }]} onSelect={v=> { setAsignacionFilter(v as string); if (v) setTecnicoFilter(''); }} placeholder="Todas" />
         </View>
       </TicketFilters>
-      <View style={s.exportRow}>
-        <Pressable onPress={onExportCsv} style={[s.exportBtn, s.exportBtnGhost]} accessibilityRole="button" accessibilityLabel="Exportar CSV tickets de mi dependencia"><Text style={s.linkText}>Exportar CSV</Text></Pressable>
-        <Pressable onPress={onExportPng} style={[s.exportBtn, s.exportBtnGhost]} accessibilityRole="button"><Text style={[s.exportBtnText, { color: theme.colors.text }]}>Exportar PNG</Text></Pressable>
-        <Pressable onPress={onExportPdf} style={[s.exportBtn, s.exportBtnGhost]} accessibilityRole="button"><Text style={[s.exportBtnText, { color: theme.colors.text }]}>Exportar PDF</Text></Pressable>
-        <Pressable onPress={() => { setModoBulk((v) => !v); setSeleccion([]); setResultadoBulk(null); }} style={[s.exportBtn, s.exportBtnGhost]} accessibilityRole="button" accessibilityLabel={modoBulk ? 'Cancelar selección' : 'Selección en lote'}><Text style={[s.exportBtnText, { color: theme.colors.text }]}>{modoBulk ? 'Cancelar selección' : 'Selección en lote'}</Text></Pressable>
-      </View>
       <View nativeID="admin-export-root" style={{ flex: 1 }}>
       <FlatList data={tickets} keyExtractor={t=>t.id} contentContainerStyle={s.listContent}
         ListEmptyComponent={loading ? <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Cargando tickets" /> : <View style={s.empty}><Text style={s.emptyTitle}>Sin tickets</Text><Text style={s.mutedCenter}>No hay tickets para esta dependencia.</Text></View>}
