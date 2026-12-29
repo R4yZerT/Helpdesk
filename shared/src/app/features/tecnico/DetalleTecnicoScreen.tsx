@@ -1,12 +1,11 @@
 // RF-09/10/13/14/15 — Detalle técnico compartido.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import {
-  addComentario, Card, ESTADOS, fetchCategorias, fetchMesas, fetchTecnicoNombres, formatFechaHora,
-  formatPrioridad, formatSlaRestante, getSlaEstado, getSlaMinutosRestantes, getSlaVencimiento,
+import { addComentario, ESTADOS, fetchCategorias, fetchMesas, fetchTecnicoNombres,
   getTicketDetail, IaValidationCard, nextEstadosParaRol, theme, validateComentario,
   type Mesa, type Ticket, type TicketCategoria, type TicketDetail,
 } from '../../../index.js';
+import { TicketDescription, TicketDetailLayout, TicketSummary } from '../tickets/components/TicketDetailParts';
 import { useAppServices } from '../../services.js';
 import { TicketIdentity } from '../tickets/components/TicketHeader';
 import { TicketTabs } from '../tickets/components/TicketTabs';
@@ -23,23 +22,6 @@ type Props = {
 };
 
 let subscriptionSequence = 0;
-
-function describeSla(ticket: Ticket) {
-  const deadline = ticket.slaVenceEn ?? getSlaVencimiento(ticket.creadoEn, ticket.prioridad).toISOString();
-  const status = getSlaEstado({
-    creadoEn: ticket.creadoEn, prioridad: ticket.prioridad, estado: ticket.estado,
-    venceEn: deadline, fechaResolucion: ticket.fechaResolucion,
-  });
-  const remaining = getSlaMinutosRestantes(deadline);
-  switch (status) {
-    case 'cumplido':
-    case 'vencido_tarde':
-      return { label: !ticket.fechaResolucion ? 'Plazo finalizado' : status === 'cumplido' ? 'Cumplido a tiempo' : 'Resuelto fuera de plazo', overdue: status === 'vencido_tarde' && !!ticket.fechaResolucion };
-    case 'vencido': return { label: formatSlaRestante(remaining), overdue: true };
-    case 'por_vencer': return { label: remaining <= 0 ? 'Vence en menos de 1 min' : `Vence en ${formatSlaRestante(remaining).replace(/ restantes$/, '')}`, overdue: false };
-    default: return { label: `Vence el ${formatFechaHora(deadline)}`, overdue: false };
-  }
-}
 
 export function DetalleTecnicoScreen({ route, navigation }: Props) {
   const { id } = route.params;
@@ -139,7 +121,6 @@ function DetalleTecnico({ id, navigation }: { id: string; navigation: Props['nav
   const isAssigned = profile?.rol === 'tecnico' && profile.id === ticket.tecnicoAsignadoId;
   const nextStates = (canManageAll || isAssigned || isOwner)
     ? nextEstadosParaRol(profile?.rol, ticket.estado, ESTADOS, isOwner) : [];
-  const sla = describeSla(ticket);
   const mesaNames = Object.fromEntries(mesas.map((mesa) => [mesa.id, mesa.nombre]));
   const categoryNames = Object.fromEntries(categorias.map((category) => [category.id, `${category.dominio} · ${category.subcategoria}`]));
   const mesa = ticket.mesaId == null ? 'Sin asignar' : mesaNames[ticket.mesaId] ?? 'No disponible';
@@ -169,50 +150,25 @@ function DetalleTecnico({ id, navigation }: { id: string; navigation: Props['nav
   return (
     <ScrollView contentContainerStyle={[s.container, isWide && s.containerWide]} keyboardShouldPersistTaps="handled" style={s.screen}>
       <TicketIdentity ticket={ticket} onBack={handleBack} />
-      <View testID="technician-detail-layout" style={[s.layout, isWide && s.layoutWide]}>
-        <View style={[s.main, isWide && s.mainWide]}>
-          <Card style={s.card}>
-            <Text accessibilityRole="header" style={s.heading}>Descripción</Text>
-            <Text style={s.description}>{ticket.descripcion}</Text>
-            {ticket.solucionAplicada ? (
-              <View style={s.solution}>
-                <Text accessibilityRole="header" style={s.heading}>Solución aplicada</Text>
-                <Text style={s.description}>{ticket.solucionAplicada}</Text>
-              </View>
-            ) : null}
-          </Card>
-          {isWide ? tabs : null}
-        </View>
-        <View style={[s.summary, isWide && s.summaryWide]} testID="technician-detail-summary">
-          <Card style={s.card}>
-            <Text accessibilityRole="header" style={s.heading}>Detalles</Text>
-            <DetailLine label="Dependencia" value={mesa} testID="ticket-detail-dependency" />
-            {categoryNames[ticket.categoriaId] ? <DetailLine label="Categoría" value={categoryNames[ticket.categoriaId]} /> : null}
-            <DetailLine label="Prioridad" value={formatPrioridad(ticket.prioridad)} />
-            <DetailLine label="Técnico" value={tecnico} />
-            <DetailLine label="Plazo" value={sla.label} overdue={sla.overdue} testID="ticket-detail-sla" />
-          </Card>
-          <TicketTechActions ticket={ticket} mesas={mesas} nextStates={nextStates}
-            canReassign={canManageAll || isAssigned} onUpdated={onUpdated} />
-          <IaValidationCard supabase={supabase} ticketId={ticket.id} ticketMesaId={ticket.mesaId}
-            ticketCategoriaId={ticket.categoriaId} ticketTecnicoAsignadoId={ticket.tecnicoAsignadoId}
-            validadorId={profile?.id ?? null} mesas={mesas} categorias={categorias}
-            onValidated={(feedback) => {
-              if (profile?.rol === 'tecnico' && feedback.finalMesaId !== ticket.mesaId && !isOwner) {
-                returnToInbox();
-              } else {
-                void load();
-              }
-            }} />
-        </View>
+      <View testID="technician-detail-layout">
+        <TicketDetailLayout wide={isWide}
+          description={<TicketDescription description={ticket.descripcion} solution={ticket.solucionAplicada} />}
+          summary={<TicketSummary compact={!isWide} ticket={ticket} mesa={mesa} categoria={categoryNames[ticket.categoriaId]} tecnico={tecnico} />}
+          actions={<View style={s.summary}>
+            <TicketTechActions ticket={ticket} mesas={mesas} nextStates={nextStates}
+              canReassign={canManageAll || isAssigned} onUpdated={onUpdated} />
+            <IaValidationCard supabase={supabase} ticketId={ticket.id} ticketMesaId={ticket.mesaId}
+              ticketCategoriaId={ticket.categoriaId} ticketTecnicoAsignadoId={ticket.tecnicoAsignadoId}
+              validadorId={profile?.id ?? null} mesas={mesas} categorias={categorias}
+              onValidated={(feedback) => {
+                if (profile?.rol === 'tecnico' && feedback.finalMesaId !== ticket.mesaId && !isOwner) returnToInbox();
+                else void load();
+              }} />
+          </View>}
+          conversation={tabs} />
       </View>
-      {!isWide ? tabs : null}
     </ScrollView>
   );
-}
-
-function DetailLine({ label, value, overdue, testID }: { label: string; value: string; overdue?: boolean; testID?: string }) {
-  return <Text testID={testID} style={[s.detail, overdue && s.error]}><Text style={s.label}>{label}</Text>{` · ${value}`}</Text>;
 }
 
 const s = StyleSheet.create({
