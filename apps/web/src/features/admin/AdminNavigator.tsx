@@ -2,12 +2,13 @@
 import * as React from 'react';
 import { Platform } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { theme, AppShell, APP_HEADER_OPTIONS, IconUsers, IconLayers, IconTable, IconTag, IconUpload, NotificationBell, withScreenBoundary } from '@helpdesk/shared';
+import { theme, AppShell, APP_HEADER_OPTIONS, IconGrid, IconUsers, IconLayers, IconTable, IconTag, IconUpload, NotificationBell, withScreenBoundary } from '@helpdesk/shared';
 import { AdminUsuariosScreen } from './AdminUsuariosScreen';
 import { AdminMesasScreen } from './AdminMesasScreen';
 import { AdminMesaTicketsScreen } from './AdminMesaTicketsScreen';
 import { AdminCategoriasScreen } from './AdminCategoriasScreen';
 import { AdminImportScreen } from './AdminImportScreen';
+import { DashboardScreen } from '../dashboard/DashboardScreen';
 import { TicketDetailScreen } from '../tickets/TicketDetailScreen';
 import { PerfilScreen } from '../perfil/PerfilScreen';
 import type { AdminStackParamList } from '../../navigation/types';
@@ -19,6 +20,7 @@ import { RequirePermission } from '../../components/RequirePermission';
 const Stack = createNativeStackNavigator<AdminStackParamList>();
 
 // H6 — cada pantalla aislada: si una rompe, el resto del navigator sigue vivo
+const DashboardAislado = withScreenBoundary(DashboardScreen, { titulo: 'El dashboard no pudo cargarse', onError: (e) => reportError(e, { flujo: 'admin-dashboard' }) });
 const MesaTicketsAislada = withScreenBoundary(AdminMesaTicketsScreen, { titulo: 'Los tickets no pudieron cargarse', onError: (e) => reportError(e, { flujo: 'admin-mesa-tickets' }) });
 const MesasAislada = withScreenBoundary(AdminMesasScreen, { titulo: 'Las dependencias no pudieron cargarse', onError: (e) => reportError(e, { flujo: 'admin-mesas' }) });
 const UsuariosAislada = withScreenBoundary(AdminUsuariosScreen, { titulo: 'Los usuarios no pudieron cargarse', onError: (e) => reportError(e, { flujo: 'admin-usuarios' }) });
@@ -28,6 +30,7 @@ const PerfilAislado = withScreenBoundary(PerfilScreen, { titulo: 'El perfil no p
 const DetalleAislado = withScreenBoundary(TicketDetailScreen, { titulo: 'El detalle no pudo cargarse', onError: (e) => reportError(e, { flujo: 'admin-detalle' }) });
 
 function titleFor(name: string) {
+  if (name === 'Dashboard') return 'Dashboard';
   if (name === 'Perfil') return 'Mi perfil';
   if (name === 'DetalleTicket') return 'Detalle';
   if (name === 'Mesas') return 'Dependencias';
@@ -49,6 +52,7 @@ function AdminWebInner({ activeName, setActiveName, profile, signOut }: { active
   const mesaId = (profile as unknown as { mesa_id?: number | null })?.mesa_id ?? (profile as unknown as { mesaId?: number | null })?.mesaId ?? null;
   const isGeneralAdmin = mesaId == null;
   const isActive = (id: string) => {
+    if (id === 'dashboard') return activeName === 'Dashboard';
     if (id === 'usuarios') return activeName === 'Usuarios';
     if (id === 'mesas') return activeName === 'Mesas';
     if (id === 'mesaTickets') return activeName === 'MesaTickets';
@@ -75,6 +79,7 @@ function AdminWebInner({ activeName, setActiveName, profile, signOut }: { active
     navigate('Perfil');
   }, [navigate]);
   const allItems = [
+    { id: 'dashboard', label: 'Dashboard', active: isActive('dashboard'), onPress: () => navigate('Dashboard'), icon: <IconGrid size={14} color={ic(isActive('dashboard'))} /> },
     { id: 'mesaTickets', label: 'MESAS', active: isActive('mesaTickets'), onPress: () => navigate('MesaTickets'), icon: <IconTable size={14} color={ic(isActive('mesaTickets'))} /> },
     ...(isGeneralAdmin ? [{ id: 'mesas', label: 'DEPENDENCIAS', active: isActive('mesas'), onPress: () => navigate('Mesas'), icon: <IconLayers size={14} color={ic(isActive('mesas'))} /> } as const] : []),
     { id: 'usuarios', label: 'USUARIOS', active: isActive('usuarios'), onPress: () => navigate('Usuarios'), icon: <IconUsers size={14} color={ic(isActive('usuarios'))} /> },
@@ -92,6 +97,7 @@ function AdminWebInner({ activeName, setActiveName, profile, signOut }: { active
       headerAction={<NotificationBell client={supabase as any} onOpenTicket={(id: string) => (nav as any)?.navigate('DetalleTicket', { id })} />}
     >
       <Stack.Navigator screenOptions={{ ...APP_HEADER_OPTIONS, headerShown: false }} initialRouteName="MesaTickets">
+        <Stack.Screen name="Dashboard" component={DashboardAislado} listeners={({ navigation }) => ({ focus: () => { setNav(navigation as unknown as never); setActiveName('Dashboard'); } })} />
         <Stack.Screen name="MesaTickets" component={MesaTicketsAislada} listeners={({ navigation }) => ({ focus: () => { setNav(navigation as unknown as never); setActiveName('MesaTickets'); } })} />
         {isGeneralAdmin ? <Stack.Screen name="Mesas" component={MesasAislada} listeners={({ navigation }) => ({ focus: () => { setNav(navigation as unknown as never); setActiveName('Mesas'); } })} /> : null}
         <Stack.Screen name="Usuarios" component={UsuariosAislada} listeners={({ navigation }) => ({ focus: () => { setNav(navigation as unknown as never); setActiveName('Usuarios'); } })} />

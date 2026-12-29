@@ -4,42 +4,36 @@ buildExportFilename,
 ticketDateBounds,
 fetchMesas,
 fetchTicketsFiltrados,
-generarAlertasIA,
 getDashboardSnapshot,
-getMesaIdPorDominio,
 getMetricasIaFeedback,
 getPatronesCategoria,
 getPicosPrediccion,getPicosResumen,getPronosticoSemanal,
 isEstadoTicket,isPrioridadTicket,
-listAlertasIA,
-marcarAlertaIA,
 ticketsToRows,toCsvWithMeta,
 useFeedback,
-type AlertaIA,
-type CargaCelda,
 type DashboardFilters,
-type EvolucionPunto,
 type FilterRange,
-type Kpis,
 type Mesa,
 type MetricaIaFuente,
 type PatronCategoria,
 type PicoPrediccion,type PicosResumen,
 type PronosticoDia,
-type StatsEstado,type StatsPrioridad,
 } from '../../index.js';
 import { useAppServices,type ExportTable } from '../services.js';
 
-export function useDashboard() {
-  const { supabase, reportError, withPerformanceSpan, saveCsv, supportsDocumentExports, exports: tableExports } = useAppServices();
+let subscriptionSequence = 0;
+
+export function useDashboard(analysisOpen: boolean) {
+  const { supabase, profile, reportError, withPerformanceSpan, saveCsv, supportsDocumentExports, exports: tableExports } = useAppServices();
   const { pdf: exportTablePdf, png: exportTablePng } = tableExports;
   const fb = useFeedback();
   const [range, setRange] = React.useState<FilterRange>('30d');
   const [customDesde, setCustomDesde] = React.useState('');
   const [customHasta, setCustomHasta] = React.useState('');
-  const [mesaIds, setMesaIds] = React.useState<number[]>([]);
+  const fixedMesaId = profile?.rol === 'administrador' ? profile.mesa_id : null;
+  const [mesaId, setMesaId] = React.useState<number | ''>('');
   const [mesas, setMesas] = React.useState<Mesa[]>([]);
-  const [categorias, setCategorias] = React.useState<{ id: number; nombre: string; dominio: string }[]>([]);
+  const [categorias, setCategorias] = React.useState<{ id: number; nombre: string }[]>([]);
   const [tecnicos, setTecnicos] = React.useState<{ id: string; nombre: string }[]>([]);
   const [estado, setEstado] = React.useState('');
   const [prioridad, setPrioridad] = React.useState('');
@@ -47,23 +41,22 @@ export function useDashboard() {
   const [tecnicoId, setTecnicoId] = React.useState('');
   const [loading, setLoading] = React.useState(true);
   const [refreshing, setRefreshing] = React.useState(false);
-  const [kpis, setKpis] = React.useState<Kpis | null>(null);
-  const [porEstado, setPorEstado] = React.useState<StatsEstado>([]);
-  const [porPrioridad, setPorPrioridad] = React.useState<StatsPrioridad>([]);
-  const [evolucion, setEvolucion] = React.useState<EvolucionPunto[]>([]);
-  const [carga, setCarga] = React.useState<CargaCelda[]>([]);
+  const [snapshot, setSnapshot] = React.useState<Awaited<ReturnType<typeof getDashboardSnapshot>> | null>(null);
+  const [loadFailed, setLoadFailed] = React.useState(false);
+  const latestLoad = React.useRef(0);
   const [picos, setPicos] = React.useState<PicoPrediccion[]>([]);
   const [picosResumen, setPicosResumen] = React.useState<PicosResumen[]>([]);
   const [pronosticoML, setPronosticoML] = React.useState<PronosticoDia[]>([]);
   // Telemetría IA — precisión validada por fuente (vista metricas_ia_feedback)
   const [metricasIa, setMetricasIa] = React.useState<MetricaIaFuente[]>([]);
   const [patrones, setPatrones] = React.useState<PatronCategoria[]>([]);
-  const [alertas, setAlertas] = React.useState<AlertaIA[]>([]);
-  const [generandoAlertas, setGenerandoAlertas] = React.useState(false);
+  const [analysisLoading, setAnalysisLoading] = React.useState(false);
+  const [analysisFailed, setAnalysisFailed] = React.useState(false);
 
   const filters: DashboardFilters = React.useMemo(() => {
     const f: DashboardFilters = {};
-    if (mesaIds.length) f.mesaIds = mesaIds;
+    const dependency = fixedMesaId ?? mesaId;
+    if (dependency !== '') f.mesaIds = [dependency];
     if (categoriaId !== '') f.categoriaId = categoriaId;
     if (estado && isEstadoTicket(estado)) f.estado = estado;
     if (prioridad && isPrioridadTicket(prioridad)) f.prioridad = prioridad;
@@ -73,94 +66,102 @@ export function useDashboard() {
     else if (range === '7d') { const d = new Date(); d.setDate(d.getDate() - 7); f.desde = d.toISOString(); }
     else if (range === '30d') { const d = new Date(); d.setDate(d.getDate() - 30); f.desde = d.toISOString(); }
     else if (range === 'custom') {
-      const bounds = ticketDateBounds(customDesde, customHasta);
-      if (bounds.start) f.desde = bounds.start;
-      if (bounds.endExclusive) f.hasta = new Date(new Date(bounds.endExclusive).getTime() - 1).toISOString();
+      if (customDesde) f.desde = new Date(`${customDesde}T00:00:00`).toISOString();
+      if (customHasta) f.hasta = new Date(`${customHasta}T23:59:59.999`).toISOString();
     }
     return f;
-  }, [range, mesaIds, categoriaId, estado, prioridad, tecnicoId, customDesde, customHasta]);
+  }, [range, fixedMesaId, mesaId, categoriaId, estado, prioridad, tecnicoId, customDesde, customHasta]);
 
-  const load = React.useCallback(async () => {
+  const load = React.useCallback(async (mode: 'filter' | 'refresh' | 'realtime' = 'filter') => {
+    const request = ++latestLoad.current;
+    if (mode === 'filter') setLoading(true);
+    if (mode === 'refresh') setRefreshing(true);
     try {
-      await withPerformanceSpan('Dashboard filtered load', 'dashboard.load', async () => {
-        const [snapshot, pp, pr, pat, a] = await Promise.all([
-          getDashboardSnapshot(supabase, filters),
-          getPicosPrediccion(supabase, { ...filters, dias: 30 }),
-          getPicosResumen(supabase, { ...filters, dias: 30 }),
-          getPatronesCategoria(supabase, { ...filters, dias: 30 }),
-          listAlertasIA(supabase, { estado: 'nueva' }),
-        ]);
-        setKpis(snapshot.kpis); setPorEstado(snapshot.porEstado); setPorPrioridad(snapshot.porPrioridad); setEvolucion(snapshot.evolucion); setCarga(snapshot.carga); setPicos(pp); setPicosResumen(pr); setPatrones(pat); setAlertas(a);
-      }, {
-        filter_count: Object.keys(filters).length,
-        has_date_range: Boolean(filters.desde || filters.hasta),
-        has_operational_filter: Boolean(filters.estado || filters.prioridad || filters.tecnicoId),
-      });
+      const next = await withPerformanceSpan('Dashboard filtered load', 'dashboard.load',
+        () => getDashboardSnapshot(supabase, filters), {
+          filter_count: Object.keys(filters).length,
+          has_date_range: Boolean(filters.desde || filters.hasta),
+          has_operational_filter: Boolean(filters.estado || filters.prioridad || filters.tecnicoId),
+        });
+      if (request === latestLoad.current) {
+        setSnapshot(next);
+        setLoadFailed(false);
+      }
     } catch (err) {
+      if (request === latestLoad.current) setLoadFailed(true);
       reportError(err, { flujo: 'dashboard-load' });
-    } finally { setLoading(false); setRefreshing(false); }
-  }, [filters]);
-
-  React.useEffect(() => { setLoading(true); load(); }, [load]);
-  const refreshTicketDerived = React.useCallback(async () => {
-    try {
-      await withPerformanceSpan('Dashboard realtime refresh', 'dashboard.refresh', async () => {
-        const [snapshot, nextAlerts] = await Promise.all([
-          getDashboardSnapshot(supabase, filters),
-          listAlertasIA(supabase, { estado: 'nueva' }),
-        ]);
-        setKpis(snapshot.kpis); setPorEstado(snapshot.porEstado); setPorPrioridad(snapshot.porPrioridad);
-        setEvolucion(snapshot.evolucion); setCarga(snapshot.carga); setAlertas(nextAlerts);
-      }, {
-        filter_count: Object.keys(filters).length,
-        has_operational_filter: Boolean(filters.estado || filters.prioridad || filters.tecnicoId),
-      });
-    } catch (err) {
-      reportError(err, { flujo: 'dashboard-realtime-refresh' });
+    } finally {
+      if (request === latestLoad.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [filters]);
+  }, [supabase, filters, reportError, withPerformanceSpan]);
+
+  const reload = React.useRef(load);
   React.useEffect(() => {
-    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
-    const ch = supabase.channel('dashboard-tickets').on('postgres_changes', { event: '*', schema: 'public', table: 'tickets' }, () => {
-      if (refreshTimer) clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(() => { void refreshTicketDerived(); }, 600);
-    }).subscribe();
-    return () => {
-      if (refreshTimer) clearTimeout(refreshTimer);
-      supabase.removeChannel(ch);
-    };
-  }, [refreshTicketDerived]);
+    reload.current = load;
+    void load();
+    return () => { latestLoad.current++; };
+  }, [load]);
+
+  React.useEffect(() => {
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    const channel = supabase.channel(`dashboard-tickets-${++subscriptionSequence}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tickets' }, () => {
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(() => { void reload.current('realtime'); }, 600);
+      }).subscribe();
+    return () => { clearTimeout(refreshTimer); void supabase.removeChannel(channel); };
+  }, [supabase]);
+
+  React.useEffect(() => {
+    if (!analysisOpen) return;
+    let active = true;
+    setAnalysisLoading(true);
+    setAnalysisFailed(false);
+    Promise.all([
+      getPicosPrediccion(supabase, { ...filters, dias: 30 }),
+      getPicosResumen(supabase, { ...filters, dias: 30 }),
+      getPatronesCategoria(supabase, { ...filters, dias: 30 }),
+    ]).then(([peaks, summary, patterns]) => {
+      if (!active) return;
+      setPicos(peaks); setPicosResumen(summary); setPatrones(patterns);
+    }).catch((err) => {
+      if (active) setAnalysisFailed(true);
+      reportError(err, { flujo: 'dashboard-analysis' });
+    }).finally(() => { if (active) setAnalysisLoading(false); });
+    return () => { active = false; };
+  }, [analysisOpen, filters, supabase, reportError]);
+
   React.useEffect(() => {
     fetchMesas(supabase).then(setMesas).catch((err) => reportError(err, { flujo: 'dashboard-mesas' }));
-    type CategoriaRow = { id: number; subcategoria: string | null; dominio: string };
-    type PerfilRow = { id: string; full_name: string | null; email?: string | null };
-    supabase.from('ticket_categories').select('id,subcategoria,dominio').eq('activa', true).order('subcategoria').then(({ data, error }) => {
+    type CategoriaRow = { id: number; subcategoria: string | null };
+    type PerfilRow = { id: string; full_name: string | null };
+    supabase.from('ticket_categories').select('id,subcategoria').eq('activa', true).order('subcategoria').then(({ data, error }) => {
       if (error) { reportError(error, { flujo: 'dashboard-categorias' }); return; }
       const rows = (data ?? []) as unknown as CategoriaRow[];
-      setCategorias(rows.map((c) => ({ id: c.id, nombre: c.subcategoria ?? String(c.id), dominio: c.dominio })));
+      setCategorias(rows.map((c) => ({ id: c.id, nombre: c.subcategoria ?? String(c.id) })));
     });
-    supabase.from('profiles').select('id,full_name,rol').in('rol', ['tecnico', 'jefe']).eq('activo', true).order('full_name').then(({ data, error }) => {
+    let profiles = supabase.from('profiles').select('id,full_name,rol').in('rol', ['tecnico', 'jefe']).eq('activo', true);
+    if (fixedMesaId != null) profiles = profiles.eq('mesa_id', fixedMesaId);
+    profiles.order('full_name').then(({ data, error }) => {
       if (error) { reportError(error, { flujo: 'dashboard-tecnicos' }); return; }
       const rows = (data ?? []) as unknown as PerfilRow[];
-      setTecnicos(rows.map((u) => ({ id: u.id, nombre: u.full_name ?? u.email ?? u.id })));
+      setTecnicos(rows.map((u) => ({ id: u.id, nombre: u.full_name ?? 'Técnico sin nombre' })));
     });
-  }, []);
+  }, [supabase, fixedMesaId, reportError]);
   React.useEffect(() => {
-    void withPerformanceSpan('Dashboard static data', 'dashboard.static', async () => {
-      const [forecast, metrics] = await Promise.all([getPronosticoSemanal(supabase), getMetricasIaFeedback(supabase)]);
-      setPronosticoML(forecast); setMetricasIa(metrics);
-    }).catch((err) => reportError(err, { flujo: 'dashboard-static-data' }));
-  }, []);
+    if (!analysisOpen || fixedMesaId != null) return;
+    let active = true;
+    void getPronosticoSemanal(supabase).then((forecast) => { if (active) setPronosticoML(forecast); })
+      .catch((err) => reportError(err, { flujo: 'dashboard-forecast' }));
+    void getMetricasIaFeedback(supabase).then((metrics) => { if (active) setMetricasIa(metrics); })
+      .catch((err) => reportError(err, { flujo: 'dashboard-ia-metrics' }));
+    return () => { active = false; };
+  }, [analysisOpen, fixedMesaId, supabase, reportError]);
 
-  const onToggleMesa = (id: number) => setMesaIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  React.useEffect(() => {
-    if (categoriaId !== '' && mesaIds.length) {
-      const cat = categorias.find((c) => c.id === categoriaId);
-      if (cat && cat.dominio && typeof cat.dominio === 'string') {
-        if (getMesaIdPorDominio(cat.dominio) !== mesaIds[0]) setCategoriaId('');
-      }
-    }
-  }, [mesaIds, categorias, categoriaId]);
+  const reset = () => {
+    setRange('30d'); setMesaId(''); setEstado(''); setPrioridad(''); setCategoriaId('');
+    setTecnicoId(''); setCustomDesde(''); setCustomHasta('');
+  };
   const onExport = React.useCallback(async () => {
     try {
       const data = await fetchTicketsFiltrados(supabase, filters, 2000);
@@ -212,17 +213,13 @@ export function useDashboard() {
       fb.show('PDF listo', `Se generaron ${count} filas (dataset completo).`, 'success');
     } catch (e: unknown) { reportError(e, { flujo: 'dashboard-export-pdf' }); fb.show('Error al exportar', 'Error al exportar PDF', 'error'); }
   }, [fb, filters, mesas, categorias, tecnicos]);
-  const onGenerarAlertas = React.useCallback(async () => {
-    setGenerandoAlertas(true);
-    try { await generarAlertasIA(supabase); const a = await listAlertasIA(supabase, { estado: 'nueva' }); setAlertas(a); } catch(e: unknown){ reportError(e, { flujo: 'dashboard-generar-alertas' }); } finally { setGenerandoAlertas(false); }
-  }, []);
-  const onMarcarAlerta = React.useCallback(async (id:number, estado:'vista'|'resuelta')=>{ try{ await marcarAlertaIA(supabase, id, estado); setAlertas(prev=>prev.filter(a=>a.id!==id)); }catch(e: unknown){ reportError(e, { flujo: 'dashboard-marcar-alerta' });} },[]);
-
   return {
-    fb, range, setRange, mesaIds, onToggleMesa, mesas, estado, setEstado, prioridad, setPrioridad,
-    categoriaId, setCategoriaId, categorias, tecnicoId, setTecnicoId, tecnicos, customDesde,
-    customHasta, setCustomDesde, setCustomHasta, onExport, onExportPng, onExportPdf, loading,
-    refreshing, setRefreshing, load, kpis, porEstado, porPrioridad, evolucion, picos, picosResumen,
-    pronosticoML, patrones, metricasIa, carga, alertas, generandoAlertas, onGenerarAlertas, onMarcarAlerta,
+    fb, range, setRange, mesaId, setMesaId, fixedMesaId, mesas, estado, setEstado, prioridad, setPrioridad,
+    categoriaId, setCategoriaId, categorias, tecnicoId, setTecnicoId, tecnicos, customDesde, customHasta,
+    setCustomDesde, setCustomHasta, reset, onExport,
+    onExportPng: supportsDocumentExports ? onExportPng : undefined,
+    onExportPdf: supportsDocumentExports ? onExportPdf : undefined,
+    loading, refreshing, load, loadFailed, snapshot, analysisLoading, analysisFailed,
+    picos, picosResumen, pronosticoML, patrones, metricasIa,
   };
 }

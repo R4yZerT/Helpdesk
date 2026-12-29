@@ -1,4 +1,4 @@
-// AdminNavigator móvil — Tabs: Admin (Usuarios/Dependencias/Categorías) · Mesas (tickets dependencia) · Perfil
+// AdminNavigator móvil — Tabs: Admin · Dashboard · Mesas · Perfil
 // Paridad con apps/web AdminNavigator; en móvil se usa tab bar nativa + campana RF-23.
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -8,6 +8,7 @@ import { AdminMesaTicketsScreen } from './AdminMesaTicketsScreen';
 import { AdminMesasScreen } from './AdminMesasScreen';
 import { AdminCategoriasScreen } from './AdminCategoriasScreen';
 import { DetalleTecnicoScreen } from '../tecnico/DetalleTecnicoScreen';
+import { DashboardScreen } from '../dashboard/DashboardScreen';
 import { PerfilScreen } from '../perfil/PerfilScreen';
 import { reportError } from '../../lib/sentry';
 import { RequirePermission } from '../../components/RequirePermission';
@@ -19,6 +20,7 @@ const Tab = createBottomTabNavigator();
 
 // H6 — cada pantalla aislada: si una rompe, el resto del navigator sigue vivo
 const UsuariosAislada = withScreenBoundary(AdminUsuariosScreen, { titulo: 'Los usuarios no pudieron cargarse', onError: (e) => reportError(e, { flujo: 'admin-usuarios' }) });
+const DashboardAislado = withScreenBoundary(DashboardScreen, { titulo: 'El dashboard no pudo cargarse', onError: (e) => reportError(e, { flujo: 'admin-dashboard' }) });
 const MesaTicketsAislada = withScreenBoundary(AdminMesaTicketsScreen, { titulo: 'Los tickets no pudieron cargarse', onError: (e) => reportError(e, { flujo: 'admin-mesa-tickets' }) });
 const MesasAislada = withScreenBoundary(AdminMesasScreen, { titulo: 'Las dependencias no pudieron cargarse', onError: (e) => reportError(e, { flujo: 'admin-mesas' }) });
 const CategoriasAislada = withScreenBoundary(AdminCategoriasScreen, { titulo: 'Las categorías no pudieron cargarse', onError: (e) => reportError(e, { flujo: 'admin-categorias' }) });
@@ -44,6 +46,7 @@ export function AdminNavigator() {
     <RequirePermission permission="profile:manage">
       <Tab.Navigator screenOptions={tabOpts}>
         <Tab.Screen name="AdminMainTab" options={{ tabBarLabel: 'Admin', tabBarIcon: ({ color }) => <IconSettings size={16} color={color} /> }} component={AdminMainStack} />
+        <Tab.Screen name="Dashboard" options={{ ...screenOpts, tabBarLabel: 'Dashboard', title: 'Dashboard', tabBarIcon: ({ color }) => <IconGrid size={16} color={color} /> }} component={DashboardAislado} />
         <Tab.Screen name="AdminMesasTab" options={{ ...screenOpts, tabBarLabel: 'Mesas', tabBarIcon: ({ color }) => <IconGrid size={16} color={color} />, headerShown: true, headerTitle: 'Tickets de mi dependencia' }} component={MesaTicketsAislada} />
         <Tab.Screen name="AdminPerfilTab" options={{ ...screenOpts, tabBarLabel: 'Perfil', tabBarIcon: ({ color }) => <IconUser size={16} color={color} />, headerShown: true, headerTitle: 'Mi perfil' }} component={PerfilAislado} />
       </Tab.Navigator>

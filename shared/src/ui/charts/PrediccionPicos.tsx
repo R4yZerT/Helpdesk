@@ -21,13 +21,12 @@ export function PrediccionPicos({ picos, resumen, ml }: { picos: PicoPrediccion[
     if (frescura.estado === 'vencido') return `Pronóstico vencido (generado hace ${frescura.edadDias} días) — se saltó una corrida semanal.`;
     return `Pronóstico próximo a vencer (generado hace ${frescura.edadDias} días) — se regenera los lunes 06:00 UTC.`;
   })() : null;
-  if (!picos.length && !resumen.length) return (
-    <Card><Text style={s.title}>Predicción de picos (RF-19) — sin datos</Text><Text style={s.muted}>No hay historial suficiente (30d) para predecir.</Text></Card>
+  if (!picos.length && !resumen.length && !ml?.length) return (
+    <Card><Text style={s.title}>Predicción de picos</Text><Text style={s.muted}>Sin pronóstico para los filtros seleccionados.</Text></Card>
   );
   return (
     <Card style={{ gap: 10 }}>
-      <Text style={s.title}>Predicción de picos · próxima ventana (RF-19)</Text>
-      <Text style={s.muted}>Top franja horaria con mayor demanda prevista (promedio histórico × estacionalidad). Nivel alta/picos destacados.</Text>
+      <Text style={s.title}>Predicción de picos</Text>
       {top.length>0 && (
         <View style={{ gap: 6 }}>
           {top.map((p,i)=>(
@@ -42,7 +41,7 @@ export function PrediccionPicos({ picos, resumen, ml }: { picos: PicoPrediccion[
       )}
       {resumen.length>0 && (
         <>
-          <Text style={[s.title,{marginTop:4}]}>Forecast por mesa</Text>
+          <Text style={[s.title,{marginTop:4}]}>Resumen por dependencia</Text>
           <View style={{ gap: 4 }}>
             <View style={[s.row,s.headerRow]}><Text style={[s.cellMesa,{fontWeight:'800'}]}>Mesa</Text><Text style={s.cellSlot}>Pico</Text><Text style={s.cellVal}>/día</Text><Text style={s.cellVal}>7d</Text><Text style={s.cellVal}>30d</Text></View>
             {resumen.slice(0,6).map((r)=>(
@@ -57,9 +56,10 @@ export function PrediccionPicos({ picos, resumen, ml }: { picos: PicoPrediccion[
           </View>
         </>
       )}
-      {!top.length && <Text style={s.muted}>Sin franjas en nivel alta/pico — carga distribuida.</Text>}
+      {picos.length > 0 && !top.length ? <Text style={s.muted}>Sin franjas de demanda alta.</Text> : null}
       {/* RF-19/B3 — pronóstico ML 7 días (fuente: modelo, no heurística) */}
-      <Text style={[s.title,{marginTop:4}]}>Pronóstico ML · próximos 7 días (RF-19)</Text>
+      {ml ? <>
+      <Text style={[s.title,{marginTop:4}]}>Pronóstico global · próximos 7 días</Text>
       {bannerFrescura ? (
         <View style={s.bannerWarn} accessible accessibilityRole="alert" accessibilityLabel={bannerFrescura}>
           <Text style={s.bannerWarnT}>{bannerFrescura}</Text>
@@ -86,8 +86,9 @@ export function PrediccionPicos({ picos, resumen, ml }: { picos: PicoPrediccion[
           <Text style={s.muted}>Rango q10–q90 calibrado en test (~80% cobertura). Fuente: modelo {mlVersion ?? 'desconocida'} (tabla pronosticos_picos).</Text>
         </View>
       ) : (
-        <Text style={s.muted}>Sin pronóstico ML — corre `pnpm forecast:refresh` y `pnpm upload:pronostico:push`.</Text>
+        <Text style={s.muted}>Sin pronóstico global disponible.</Text>
       )}
+      </> : null}
     </Card>
   );
 }

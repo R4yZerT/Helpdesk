@@ -17,7 +17,9 @@ const Tab = createBottomTabNavigator();
 function JefeMainStack() {
   return (
     <Stack.Navigator screenOptions={screenOpts}>
-      <Stack.Screen name="Dashboard" options={{ title: 'Dashboard', headerShown: false }} component={DashboardScreen} />
+      <Stack.Screen name="Dashboard" options={{ title: 'Dashboard', headerShown: false }}>
+        {({ navigation }) => <DashboardScreen onOpenAlerts={() => navigation.navigate('Alertas')} />}
+      </Stack.Screen>
       <Stack.Screen name="Alertas" options={{ title: 'Alertas IA' }} component={AlertasIAScreen} />
       <Stack.Screen name="CrearTicket" options={{ title: 'Nueva solicitud' }} component={CreateTicketScreen} />
       <Stack.Screen name="DetalleTicket" options={{ title: 'Detalle' }} component={DetalleTecnicoScreen} />

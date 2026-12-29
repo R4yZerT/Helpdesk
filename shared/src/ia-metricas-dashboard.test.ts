@@ -49,7 +49,7 @@ describe('tarjeta PrecisionIa cableada', () => {
       const s = repo(f);
       expect(s + readAppSource(new URL('./app/logic/useDashboard.ts', import.meta.url)), f).toContain('getMetricasIaFeedback');
       expect(s + readAppSource(new URL('./app/logic/useDashboard.ts', import.meta.url)), f).toContain('setMetricasIa');
-      expect(s, f).toContain('metricasIa={metricasIa}');
+      expect(s, f).toContain('metricasIa={d.fixedMesaId == null ? d.metricasIa : undefined}');
     }
     const charts = repo('shared/src/ui/dashboard/ChartsSection.tsx');
     expect(charts).toContain('<PrecisionIa data={metricasIa}');

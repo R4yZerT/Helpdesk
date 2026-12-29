@@ -1,14 +1,15 @@
-// DonutEstado — 5 estados con dona segmentada (react-native-svg, web+nativo) + leyenda
-import * as React from 'react';
+// Distribución por estado con leyenda de cantidades.
 import { StyleSheet, Text, View } from 'react-native';
 import { Circle, G, Svg } from 'react-native-svg';
+import { ESTADO_LABELS } from '../../filters.js';
 import { theme } from '../theme.js';
 import { Card } from '../components.js';
 
-const ESTADOS_ORDEN: readonly string[] = ['abierto', 'en_proceso', 'solucionado', 'cerrado', 'devuelto'] as const;
+const ESTADOS_ORDEN = ['abierto', 'en_proceso', 'programado', 'solucionado', 'cerrado', 'devuelto'] as const;
 const COLORS: Record<string, string> = {
   abierto: theme.colors.primary,      // azul
   en_proceso: theme.colors.warning,   // ámbar
+  programado: theme.colors.muted,
   solucionado: theme.colors.success,  // verde
   cerrado: theme.colors.text,         // navy
   devuelto: theme.colors.danger,      // rojo
@@ -22,10 +23,6 @@ const CIRCUNFERENCIA = 2 * Math.PI * RADIO;
 
 export function DonutEstado({ data }: { data: { estado: string; count: number }[] }) {
   const byEstado = new Map(data.map((d) => [d.estado, d.count]));
-  if (byEstado.has('programado')) {
-    byEstado.set('en_proceso', (byEstado.get('en_proceso') ?? 0) + (byEstado.get('programado') ?? 0));
-    byEstado.delete('programado');
-  }
   const filled = ESTADOS_ORDEN.map((e) => ({ estado: e, count: byEstado.get(e) ?? 0 }));
   const total = filled.reduce((a, b) => a + b.count, 0);
 
@@ -46,17 +43,11 @@ export function DonutEstado({ data }: { data: { estado: string; count: number }[
     acc += frac;
   }
 
-  // Resumen textual para lector de pantalla (los charts no exponen nodos)
-  const resumen = total > 0
-    ? `Distribución por estado: ${filled.map((d) => `${d.estado.replace('_', ' ')} ${d.count}`).join(', ')}. Total ${total} tickets.`
-    : 'Sin tickets para mostrar distribución por estado.';
+  const resumen = filled.map(({ estado, count }) => `${ESTADO_LABELS[estado]}: ${count}`).join(', ');
 
   return (
     <Card style={{ gap: 12 }}>
-      <View style={s.header}>
-        <Text style={s.title}>Distribución por Estado</Text>
-        <Text style={s.subtitle}>{total} tickets · 5 estados</Text>
-      </View>
+      <Text accessibilityRole="header" style={s.title}>Por estado</Text>
       <View style={s.donutRow}>
         <View style={s.donutOuter} accessible accessibilityRole="image" accessibilityLabel={resumen}>
           <Svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`}>
@@ -87,37 +78,23 @@ export function DonutEstado({ data }: { data: { estado: string; count: number }[
               )}
             </G>
           </Svg>
-          <View style={s.donutInner}>
-            <Text style={s.centerNum}>{total}</Text>
-            <Text style={s.centerLabel}>total</Text>
-          </View>
         </View>
-        <View style={{ flex: 1, gap: 6 }}>
-          {filled.map((d) => {
-            const pct = total > 0 ? Math.round((d.count / total) * 100) : 0;
-            return (
-              <View key={d.estado} style={s.legendRow}>
-                <View style={[s.dot, { backgroundColor: COLORS[d.estado] ?? theme.colors.muted }]} />
-                <Text style={s.legendLabel}>{d.estado.replace('_', ' ')}</Text>
-                <Text style={s.legendCount}>{d.count}</Text>
-                <Text style={s.legendPct}>{pct}%</Text>
-                <View style={s.barBg}>
-                  <View style={[s.barFill, { width: `${pct}%`, backgroundColor: COLORS[d.estado] ?? theme.colors.muted }]} />
-                </View>
-              </View>
-            );
-          })}
+        <View style={s.legend} aria-hidden>
+          {filled.map(({ estado, count }) => (
+            <View key={estado} style={s.legendRow}>
+              <View style={[s.dot, { backgroundColor: COLORS[estado] }]} />
+              <Text style={s.legendLabel}>{ESTADO_LABELS[estado]}</Text>
+              <Text style={s.legendCount}>{count}</Text>
+            </View>
+          ))}
         </View>
       </View>
-      <Text style={s.help}>Estado = fase del flujo (abierto→en proceso→solucionado/cerrado). Prioridad = urgencia en panel vecino.</Text>
     </Card>
   );
 }
 
 const s = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   title: { fontSize: 13, fontWeight: '800', color: theme.colors.text },
-  subtitle: { fontSize: 10, fontWeight: '600', color: theme.colors.muted },
   donutRow: { flexDirection: 'row', gap: 16, alignItems: 'center' },
   donutOuter: {
     width: SIZE,
@@ -127,25 +104,9 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  donutInner: {
-    position: 'absolute',
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    backgroundColor: theme.colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  centerNum: { fontSize: 18, fontWeight: '800', color: theme.colors.text, lineHeight: 18 },
-  centerLabel: { fontSize: 10, fontWeight: '600', color: theme.colors.muted },
+  legend: { flex: 1, minWidth: 0, gap: 6 },
   legendRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   legendLabel: { fontSize: 11, fontWeight: '600', color: theme.colors.textSoft, textTransform: 'capitalize', flex: 1 },
   legendCount: { fontSize: 11, fontWeight: '800', color: theme.colors.text, minWidth: 20, textAlign: 'right' },
-  legendPct: { fontSize: 10, fontWeight: '700', color: theme.colors.muted, minWidth: 30, textAlign: 'right' },
-  barBg: { width: 56, height: 6, backgroundColor: theme.colors.surfaceAlt, borderRadius: 999, overflow: 'hidden' },
-  barFill: { height: 6, borderRadius: 999 },
-  help: { fontSize: 10, color: theme.colors.mutedSoft, lineHeight: 14 },
 });
