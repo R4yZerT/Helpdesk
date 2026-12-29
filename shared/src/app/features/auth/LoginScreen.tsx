@@ -21,7 +21,7 @@ export function LoginScreen({ navigation }: { navigation?: { navigate: (r: strin
   const message = localError ?? (error !== dismissedError ? error : null);
   const invalidCredentials = !!message && /invalid login credentials|invalid credentials|credenciales incorrectas/i.test(message);
   const identifierError = submitted && !identifier.trim() ? 'Escribe tu cédula o correo.' : null;
-  const passwordError = submitted && !password ? 'Escribe tu contraseña.' : invalidCredentials ? 'El usuario o la contraseña son incorrectos.' : null;
+  const passwordError = submitted && !password ? 'Escribe tu contraseña.' : null;
   const onSubmit = async () => {
     setSubmitted(true);
     setLocalError(null);
@@ -60,6 +60,11 @@ export function LoginScreen({ navigation }: { navigation?: { navigate: (r: strin
             <Text style={s.h1}>Inicia sesión</Text>
             <Text style={s.sub}>Accede con tu cuenta corporativa</Text>
 
+            {invalidCredentials ? (
+              <View style={s.errorBox} accessibilityRole="alert">
+                <Text style={s.errorText}>El usuario o la contraseña son incorrectos.</Text>
+              </View>
+            ) : null}
             <View style={s.field}>
               <Text style={s.label}>Cédula o correo corporativo *</Text>
               <View style={s.inputWrap}>

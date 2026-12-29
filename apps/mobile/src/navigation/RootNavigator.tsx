@@ -86,7 +86,7 @@ export function RootNavigator() {
           <Pressable onPress={resetIdle}><Text style={s.idleLink}>Seguir activo</Text></Pressable>
         </View>
       ) : null}
-      {error ? (
+      {error && session && profile ? (
         <View style={s.errorBar}>
           <Text style={s.errorText}>{error}</Text>
         </View>

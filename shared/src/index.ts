@@ -67,3 +67,5 @@ export * from './categorias.js';
 export * from './ui/perfil/PerfilCard.js';
 export * from './notificaciones.js';
 export * from './ui/notificaciones/NotificationBell.js';
+
+export * from './date-range.js';

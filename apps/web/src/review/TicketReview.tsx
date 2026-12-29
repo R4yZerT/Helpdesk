@@ -40,7 +40,7 @@ export function createFixture(role: 'usuario' | 'tecnico', inbox = false) {
     ];
     samples.forEach(([asunto, estado, prioridad, mesa, categoria], index) => {
       tables.tickets.push({ ...tables.tickets[0], id: 'demo-' + index, numero: 1043 + index,
-        asunto, estado, prioridad, mesa_id: mesa, categoria_id: categoria, creado_en: iso(-180 - index * 120) });
+        asunto, estado, prioridad, mesa_id: mesa, categoria_id: categoria, creado_en: index === 1 ? '2024-02-01T15:00:00.000Z' : iso(-180 - index * 120) });
     });
   }
   class Query {
@@ -50,6 +50,10 @@ export function createFixture(role: 'usuario' | 'tecnico', inbox = false) {
     constructor(public table: string) {}
     select() { return this; }
     eq(key: string, value: unknown) { this.filters.push([key, value]); return this; }
+    gte(key: string, value: unknown) { this.filters.push(['gte:' + key, value]); return this; }
+    lt(key: string, value: unknown) { this.filters.push(['lt:' + key, value]); return this; }
+    is(key: string, value: unknown) { return this.eq(key, value); }
+    not(key: string, _operator: string, value: unknown) { this.filters.push(['not:' + key, value]); return this; }
     in(key: string, values: unknown[]) { this.filters.push([key, values]); return this; }
     order() { return this; }
     range() { return this; }
@@ -71,6 +75,9 @@ export function createFixture(role: 'usuario' | 'tecnico', inbox = false) {
       }
       const matches = rows.filter(row => this.filters.every(([k, v]) => k === 'search'
         ? String(row.asunto ?? '').toLowerCase().includes(String(v).toLowerCase())
+        : k.startsWith('gte:') ? String(row[k.slice(4)]) >= String(v)
+        : k.startsWith('lt:') ? String(row[k.slice(3)]) < String(v)
+        : k.startsWith('not:') ? row[k.slice(4)] !== v
         : Array.isArray(v) ? v.includes(row[k]) : row[k] === v));
       if (this.mode === 'update') matches.forEach(row => {
         const previous = row.estado;
@@ -103,6 +110,9 @@ export function createFixture(role: 'usuario' | 'tecnico', inbox = false) {
   };
   return {
     supabase: client, fixtureProfile: tables.profiles?.[0], profile: { id: actor, rol: role, full_name: role === 'usuario' ? 'María Torres' : 'Alex Rivera' },
+    exports: {
+      csv: async () => ({ count: 0, ok: true }), png: async () => ({ count: 0 }), pdf: async () => ({ count: 0 }),
+    },
     reportError: () => {}, createRequestId: () => 'demo',
   } as any;
 }

@@ -6,16 +6,21 @@ import { AppServicesProvider } from '@helpdesk/shared/dist/app/services.js';
 import { LoginScreen } from '@helpdesk/shared/dist/app/features/auth/LoginScreen.js';
 import { PerfilScreen } from '@helpdesk/shared/dist/app/features/perfil/PerfilScreen.js';
 import { MisSolicitudesScreen } from '@helpdesk/shared/dist/app/features/tickets/MisSolicitudesScreen.js';
+import { DetalleTecnicoScreen } from '@helpdesk/shared/dist/app/features/tecnico/DetalleTecnicoScreen.js';
 import { TicketDetailScreen } from '@helpdesk/shared/dist/app/features/tickets/TicketDetailScreen.js';
+import { BandejaTecnicoScreen } from '@helpdesk/shared/dist/app/features/tecnico/BandejaTecnicoScreen.js';
+import { AdminMesaTicketsScreen } from '@helpdesk/shared/dist/app/features/admin/AdminMesaTicketsScreen.js';
+import { CalendarDatePicker } from '@helpdesk/shared/dist/ui/CalendarDatePicker.js';
 import { createFixture } from './TicketReview';
 
 const Stack = createNativeStackNavigator();
-type Screen = 'Acceso' | 'Perfil' | 'Bandeja';
+type Screen = 'Acceso' | 'Perfil' | 'Bandeja' | 'Técnico' | 'Administrador' | 'Calendario';
+const screens: Screen[] = ['Acceso', 'Perfil', 'Bandeja', 'Técnico', 'Administrador', 'Calendario'];
 
-function InboxNavigator() {
+function InboxNavigator({ screen }: { screen: Screen }) {
   return <NavigationContainer><Stack.Navigator screenOptions={{ headerShown: false }}>
-    <Stack.Screen name="MisSolicitudes" component={MisSolicitudesScreen as any} />
-    <Stack.Screen name="DetalleTicket" component={TicketDetailScreen as any} />
+    <Stack.Screen name="MisSolicitudes" component={(screen === 'Técnico' ? BandejaTecnicoScreen : screen === 'Administrador' ? AdminMesaTicketsScreen : MisSolicitudesScreen) as any} />
+    <Stack.Screen name="DetalleTicket" component={(screen === 'Técnico' ? DetalleTecnicoScreen : TicketDetailScreen) as any} />
     <Stack.Screen name="CrearTicket" component={MisSolicitudesScreen as any} />
   </Stack.Navigator></NavigationContainer>;
 }
@@ -23,13 +28,15 @@ function InboxNavigator() {
 export default function UserReview() {
   const [screen, setScreen] = useState<Screen>(() => {
     const requested = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('screen');
-    return requested === 'Perfil' || requested === 'Bandeja' ? requested : 'Acceso';
+    return screens.includes(requested as Screen) ? requested as Screen : 'Acceso';
   });
   const [, refresh] = useState(0);
+  const [date, setDate] = useState('');
   const services = useMemo(() => {
-    const fixture = createFixture('usuario', true);
+    const fixture = createFixture(screen === 'Técnico' ? 'tecnico' : 'usuario', true);
     fixture.profile = { ...fixture.profile, full_name: 'María Torres', email: 'maria@example.com',
-      cedula: '100200300', telefono: '300 123 4567', mesa_id: 1, activo: true };
+      cedula: '100200300', telefono: '300 123 4567', mesa_id: 1, activo: true,
+      rol: screen === 'Administrador' ? 'admin' : screen === 'Técnico' ? 'tecnico' : 'usuario' };
     fixture.auth = {
       loading: false, error: null,
       signIn: async (_id: string, password: string) => {
@@ -42,17 +49,18 @@ export default function UserReview() {
     };
     fixture.pickImage = async () => null;
     return fixture;
-  }, []);
+  }, [screen]);
   return <View style={{ flex: 1, backgroundColor: '#F6F8FB' }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: 10, backgroundColor: '#0F172A' }}>
       <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>Revisión sintética</Text>
-      {(['Acceso', 'Perfil', 'Bandeja'] as const).map(item => <Pressable key={item} accessibilityRole="button"
+      {screens.map(item => <Pressable key={item} accessibilityRole="button"
         onPress={() => setScreen(item)} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: screen === item ? '#0A5CB8' : '#334155' }}>
         <Text style={{ color: '#fff', fontSize: 13 }}>{item}</Text>
       </Pressable>)}
     </View>
     <AppServicesProvider services={services}>
-      {screen === 'Acceso' ? <LoginScreen /> : screen === 'Perfil' ? <PerfilScreen /> : <InboxNavigator />}
+      {screen === 'Acceso' ? <LoginScreen /> : screen === 'Perfil' ? <PerfilScreen /> : screen === 'Calendario' ? <View style={{ padding: 24 }}><CalendarDatePicker label="Fecha de creación" value={date} onChange={setDate} /></View>
+        : <InboxNavigator key={screen} screen={screen} />}
     </AppServicesProvider>
   </View>;
 }
