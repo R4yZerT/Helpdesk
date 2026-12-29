@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ESTADO_OPTIONS, FilterDropdown, PRIORIDAD_OPTIONS, theme, type EstadoTicket, type PrioridadTicket, type Mesa, type TicketCategoria } from '../../../../index.js';
+import { CalendarDatePicker, ESTADO_OPTIONS, FilterDropdown, PRIORIDAD_OPTIONS, theme, type EstadoTicket, type PrioridadTicket, type Mesa, type TicketCategoria } from '../../../../index.js';
 
 type Props = {
   isWide: boolean; q: string; setQ: (value: string) => void;
@@ -10,12 +10,14 @@ type Props = {
   mesaId?: number | ''; setMesaId?: (v: number | '') => void;
   categoriaId?: number | ''; setCategoriaId?: (v: number | '') => void;
   mesas?: Mesa[]; categorias?: TicketCategoria[];
+  desde?: string; hasta?: string; setDesde?: (v: string) => void; setHasta?: (v: string) => void;
+  children?: ReactNode; extraFilterCount?: number;
 };
 
 export function TicketFilters({ isWide, q, setQ, estado, setEstado, prioridad, setPrioridad, total,
-  clearSearch, clearFilters, mesaId, setMesaId, categoriaId, setCategoriaId, mesas, categorias }: Props) {
+  clearSearch, clearFilters, mesaId, setMesaId, categoriaId, setCategoriaId, mesas, categorias, desde, hasta, setDesde, setHasta, children, extraFilterCount = 0 }: Props) {
   const [open, setOpen] = useState(false);
-  const count = Number(!!estado) + Number(!!prioridad) + Number(!!mesaId) + Number(!!categoriaId);
+  const count = Number(!!estado) + Number(!!prioridad) + Number(!!mesaId) + Number(!!categoriaId) + Number(!!desde || !!hasta) + extraFilterCount;
   return <View style={s.toolbar} testID="ticket-inbox-filters">
     <View style={s.panel}>
       <Text accessibilityRole="header" style={s.heading}>Buscar y filtrar</Text>
@@ -43,6 +45,14 @@ export function TicketFilters({ isWide, q, setQ, estado, setEstado, prioridad, s
           options={[{ value: '', label: 'Todas' }, ...categorias.map(c => ({ value: c.id, label: c.subcategoria }))]} placeholder="Todas"
           onSelect={v => setCategoriaId(v === 'todos' ? '' : v)} /> : null}
       </View> : null}
+      {(isWide || open) && children}
+      {(isWide || open) && setDesde && setHasta ? <View style={s.dateSection}>
+        <Text style={s.count}>Fecha de creación</Text>
+        <View style={s.options}>
+          <CalendarDatePicker label="Desde" value={desde} maxDate={hasta || undefined} onChange={setDesde} style={s.dateField} />
+          <CalendarDatePicker label="Hasta" value={hasta} minDate={desde || undefined} onChange={setHasta} style={s.dateField} />
+        </View>
+      </View> : null}
     </View>
     <View style={s.meta}>
       {total != null ? <Text style={s.count} accessibilityLiveRegion="polite" testID="ticket-inbox-total">
@@ -61,6 +71,8 @@ const s = StyleSheet.create({
   search: { flex: 1, minWidth: 0, minHeight: 46, flexDirection: 'row', alignItems: 'center', backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.borderStrong, borderRadius: 10 },
   input: { flex: 1, minHeight: 44, paddingHorizontal: 12, color: theme.colors.text, fontSize: 15 },
   filterButton: { minHeight: 46, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: theme.colors.primaryDark, borderRadius: 10, backgroundColor: theme.colors.primarySoft },
+  dateSection: { gap: 6, borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 10 },
+  dateField: { flex: 1, minWidth: 130 },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   count: { color: theme.colors.textSoft, fontSize: 13, fontWeight: '600' },

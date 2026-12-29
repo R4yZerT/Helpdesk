@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
-import { ejecutarBulk,fetchTecnicoNombres,formatEstado,formatPrioridad,listMyTickets,type BulkAccion,type BulkResultado,type PrioridadTicket,type Ticket } from '../../index.js';
+import { ejecutarBulk,fetchCategorias,fetchTecnicoNombres,formatEstado,formatPrioridad,listMyTickets,type BulkAccion,type BulkResultado,type EstadoTicket,type TicketCategoria,type PrioridadTicket,type Ticket } from '../../index.js';
 import { useAppServices,type ExportTable } from '../services.js';
 import { getErrorMessage } from './error-message.js';
 
@@ -17,6 +17,13 @@ export function useAdminMesaTickets() {
   const [tecnicoFilter, setTecnicoFilter] = useState<string | ''>('');
   const [asignacionFilter, setAsignacionFilter] = useState<string>('');
   const [prioridadFilter, setPrioridadFilter] = useState<string>('');
+  const [estado, setEstado] = useState<EstadoTicket | ''>('');
+  const [categoriaId, setCategoriaId] = useState<number | ''>('');
+  const [categorias, setCategorias] = useState<TicketCategoria[]>([]);
+  const [desde, setDesde] = useState('');
+  const [hasta, setHasta] = useState('');
+  const [page, setPage] = useState(0);
+  const requestRef = useRef(0);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -40,7 +47,11 @@ export function useAdminMesaTickets() {
     return () => { if (debRef.current) clearTimeout(debRef.current); };
   }, [q]);
 
+  useEffect(() => { void fetchCategorias(supabase as never).then(setCategorias).catch(() => {}); }, [supabase]);
+  useEffect(() => { setPage(0); }, [qDeb, tecnicoFilter, asignacionFilter, prioridadFilter, estado, categoriaId, desde, hasta, mesaId]);
+
   const fetchTickets = useCallback(async () => {
+    const request = ++requestRef.current;
   
   if (mesaId == null) { setTickets([]); setTotal(0); setLoading(false); return; }
     setLoading(true); setErrorMsg(null);
@@ -50,10 +61,10 @@ export function useAdminMesaTickets() {
         tecnicoIdParam = tecnicoFilter === '__unassigned' ? null : tecnicoFilter;
       } else if (asignacionFilter === 'asignadas') tecnicoIdParam = '__assigned';
       else if (asignacionFilter === 'no_asignadas') tecnicoIdParam = null;
-      const res = await listMyTickets(supabase as never, { mesaId: mesaId as number, q: qDeb || undefined, tecnicoId: tecnicoIdParam, prioridad: (prioridadFilter as PrioridadTicket) || undefined, page: 0, pageSize: 10 });
-      setTickets(res.data); setTotal(res.total);
-    } catch (e) { const m=getErrorMessage(e); setErrorMsg(m); } finally { setLoading(false); }
-  }, [mesaId, qDeb, tecnicoFilter, asignacionFilter, prioridadFilter]);
+      const res = await listMyTickets(supabase as never, { mesaId: mesaId as number, q: qDeb || undefined, tecnicoId: tecnicoIdParam, prioridad: (prioridadFilter as PrioridadTicket) || undefined, estado: estado || undefined, categoriaId: categoriaId || undefined, desde: desde || undefined, hasta: hasta || undefined, page, pageSize: 20 });
+      if (request === requestRef.current) { setTickets(res.data); setTotal(res.total); }
+    } catch (e) { if (request === requestRef.current) setErrorMsg(getErrorMessage(e)); } finally { if (request === requestRef.current) setLoading(false); }
+  }, [supabase, mesaId, qDeb, tecnicoFilter, asignacionFilter, prioridadFilter, estado, categoriaId, desde, hasta, page]);
 
   useEffect(()=>{ fetchTickets(); }, [fetchTickets]);
 
@@ -114,7 +125,7 @@ export function useAdminMesaTickets() {
     const all: Ticket[] = [];
     let page = 0;
     for (;;) {
-      const res = await listMyTickets(supabase as never, { mesaId: mesaId as number, q: qDeb || undefined, tecnicoId: tecnicoIdParam, prioridad: (prioridadFilter as PrioridadTicket) || undefined, page, pageSize: 50 });
+      const res = await listMyTickets(supabase as never, { mesaId: mesaId as number, q: qDeb || undefined, tecnicoId: tecnicoIdParam, prioridad: (prioridadFilter as PrioridadTicket) || undefined, estado: estado || undefined, categoriaId: categoriaId || undefined, desde: desde || undefined, hasta: hasta || undefined, page, pageSize: 50 });
       all.push(...res.data);
       if (!res.hasMore || res.data.length === 0) break;
       page += 1;
@@ -129,7 +140,7 @@ export function useAdminMesaTickets() {
       } catch { /* ignorado: no bloquea el flujo */ }
     }
     return all;
-  }, [mesaId, qDeb, tecnicoFilter, asignacionFilter, prioridadFilter, tecnicoNombres]);
+  }, [supabase, mesaId, qDeb, tecnicoFilter, asignacionFilter, prioridadFilter, estado, categoriaId, desde, hasta, tecnicoNombres]);
 
   const buildTable = useCallback((all: Ticket[], nombres: Record<string, string>): ExportTable => ({
     title: 'Tickets de la dependencia',
@@ -162,7 +173,10 @@ export function useAdminMesaTickets() {
   // La asignación se hace desde el detalle del ticket, no desde esta lista
 
   return {
-    mesaId,
+    mesaId, estado, setEstado, categoriaId, setCategoriaId, categorias, desde, setDesde, hasta, setHasta,
+    total, page, setPage,
+    clearSearch: () => { setQ(''); setQDeb(''); },
+    clearFilters: () => { setEstado(''); setCategoriaId(''); setDesde(''); setHasta(''); setPrioridadFilter(''); setTecnicoFilter(''); setAsignacionFilter(''); },
     q,
     setQ,
     tecnicoFilter,

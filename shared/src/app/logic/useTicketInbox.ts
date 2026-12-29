@@ -19,6 +19,8 @@ export function useTicketInbox(
   const [prioridad, setPrioridad] = useState<PrioridadTicket | ''>('');
   const [mesaId, setMesaId] = useState<number | ''>('');
   const [categoriaId, setCategoriaId] = useState<number | ''>('');
+  const [desde, setDesde] = useState('');
+  const [hasta, setHasta] = useState('');
   const [result, setResult] = useState(emptyResult);
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -42,6 +44,8 @@ export function useTicketInbox(
     setFailed(false);
     try {
       const response = await list(supabase, {
+        desde: desde || undefined,
+        hasta: hasta || undefined,
         estado: estado || undefined,
         prioridad: prioridad || undefined,
         mesaId: mesaId || undefined,
@@ -70,7 +74,7 @@ export function useTicketInbox(
         setRefreshing(false);
       }
     }
-  }, [supabase, list, name, estado, prioridad, mesaId, categoriaId, query, reportError]);
+  }, [supabase, list, name, estado, prioridad, mesaId, categoriaId, desde, hasta, query, reportError]);
 
   const reload = useRef(fetchPage);
   useFocusEffect(useCallback(() => {
@@ -101,6 +105,8 @@ export function useTicketInbox(
     setPrioridad('');
     setMesaId('');
     setCategoriaId('');
+    setDesde('');
+    setHasta('');
   };
   const onRefresh = useCallback(() => { void reload.current(0, true); }, []);
   const onEndReached = () => {
@@ -111,8 +117,8 @@ export function useTicketInbox(
     tickets: loading ? [] : result.data,
     total: loading || (failed && result.data.length === 0) ? null : result.total,
     q, setQ, estado, setEstado, prioridad, setPrioridad, clearSearch, clearFilters,
-    mesaId, setMesaId, categoriaId, setCategoriaId,
-    hasCriteria: !!(query || estado || prioridad || mesaId || categoriaId),
+    mesaId, setMesaId, categoriaId, setCategoriaId, desde, setDesde, hasta, setHasta,
+    hasCriteria: !!(query || estado || prioridad || mesaId || categoriaId || desde || hasta),
     loading, loadingMore, refreshing, failed, hasMore: result.hasMore, onRefresh, onEndReached,
   };
 }

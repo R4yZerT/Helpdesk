@@ -1,9 +1,9 @@
 // RF-08 — Bandeja del solicitante con filtros y paginación en servidor.
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
-import { PaletteHost, fetchCategorias, fetchMesas, listMyTickets, theme, type ComandoNav, type Mesa, type TicketCategoria, type TicketResultado } from '../../../index.js';
+import { fetchCategorias, fetchMesas, listMyTickets, theme, type Mesa, type TicketCategoria } from '../../../index.js';
 import { useTicketInbox } from '../../logic/useTicketInbox.js';
 import { useAppServices } from '../../services.js';
 import { TicketFilters } from './components/TicketFilters';
@@ -14,11 +14,6 @@ type Props = { navigation: {
   navigate(name: 'CrearTicket'): void;
 } };
 
-const commands: ComandoNav[] = [
-  { id: 'nueva', titulo: 'Nueva solicitud', keywords: ['crear', 'ticket', 'nuevo'], roles: ['usuario'], pantalla: 'CrearTicket', atajo: 'N' },
-  { id: 'mias', titulo: 'Ver mis solicitudes', keywords: ['lista', 'bandeja', 'mias'], roles: ['usuario'], pantalla: 'MisSolicitudes' },
-];
-
 export function MisSolicitudesScreen({ navigation }: Props) {
   const { supabase } = useAppServices();
   const { width } = useWindowDimensions();
@@ -26,21 +21,10 @@ export function MisSolicitudesScreen({ navigation }: Props) {
   const inbox = useTicketInbox('mis-solicitudes', listMyTickets);
   const [mesas, setMesas] = useState<Mesa[]>([]);
   const [categorias, setCategorias] = useState<TicketCategoria[]>([]);
-  const [paletteVisible, setPaletteVisible] = useState(false);
 
   useEffect(() => {
     void fetchMesas(supabase).then(setMesas).catch(() => {});
     void fetchCategorias(supabase).then(setCategorias).catch(() => {});
-  }, [supabase]);
-
-  const paletteNav = { navigate: (screen: string, params?: Record<string, unknown>) => (navigation as unknown as { navigate: (name: string, args?: object) => void }).navigate(screen, params) };
-  const buscarTicketsPalette = useCallback(async (texto: string): Promise<TicketResultado[]> => {
-    try {
-      const result = await listMyTickets(supabase, { q: texto, page: 0, pageSize: 8 });
-      return result.data.map(ticket => ({ id: ticket.id, titulo: `#${ticket.numero} ${ticket.asunto}`, subtitulo: ticket.estado }));
-    } catch {
-      return [];
-    }
   }, [supabase]);
 
   return (
@@ -51,10 +35,6 @@ export function MisSolicitudesScreen({ navigation }: Props) {
           <Text style={s.subtitle}>Consulta el estado y el seguimiento de tus tickets.</Text>
         </View>
       <View style={s.actions}>
-        <Pressable onPress={() => setPaletteVisible(true)} style={s.action}
-          accessibilityRole="button" accessibilityLabel="Abrir buscador de comandos">
-          <Text style={s.link}>Comandos</Text>
-        </Pressable>
         <Pressable onPress={() => navigation.navigate('CrearTicket')} style={s.primary}
           accessibilityRole="button" accessibilityLabel="Crear nueva solicitud">
           <Text style={s.primaryText}>Nueva solicitud</Text>
@@ -66,9 +46,9 @@ export function MisSolicitudesScreen({ navigation }: Props) {
         data={inbox.tickets}
         keyExtractor={ticket => ticket.id}
         renderItem={({ item }) => (
-          <View style={s.ticketCard}><TicketRow ticket={item} isWide={isWide}
+          <TicketRow ticket={item} isWide={isWide}
             dependency={mesas.find(mesa => mesa.id === item.mesaId)?.nombre ?? (item.mesaId ? `Mesa ${item.mesaId}` : 'Sin dependencia')}
-            onPress={() => navigation.navigate('DetalleTicket', { id: item.id })} /></View>
+            onPress={() => navigation.navigate('DetalleTicket', { id: item.id })} />
         )}
         ListHeaderComponent={isWide && inbox.tickets.length > 0 ? <TicketListHeader /> : null}
         ListEmptyComponent={
@@ -88,8 +68,7 @@ export function MisSolicitudesScreen({ navigation }: Props) {
         refreshControl={<RefreshControl refreshing={inbox.refreshing} onRefresh={inbox.onRefresh} tintColor={theme.colors.primary} />}
         contentContainerStyle={s.list}
       />
-      <PaletteHost visible={paletteVisible} onCerrar={() => setPaletteVisible(false)} rol="usuario"
-        nav={paletteNav} comandos={commands} buscarTickets={buscarTicketsPalette} />
+
     </View>
   );
 }

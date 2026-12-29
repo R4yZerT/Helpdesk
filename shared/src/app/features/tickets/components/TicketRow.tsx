@@ -29,11 +29,11 @@ function ticketDeadline(ticket: Ticket) {
   return { state, label };
 }
 
-export function TicketListHeader({ technician = false }: { technician?: boolean }) {
+export function TicketListHeader({ technician = false, dependencyLabel = 'Dependencia' }: { technician?: boolean; dependencyLabel?: string }) {
   return (
     <View style={s.header} testID="ticket-inbox-columns">
       <Text style={[s.heading, s.subject]}>Ticket</Text>
-      <Text style={[s.heading, s.dependency]}>Dependencia</Text>
+      <Text style={[s.heading, s.dependency]}>{dependencyLabel}</Text>
       <Text style={[s.heading, s.state]}>Estado</Text>
       <Text style={[s.heading, s.priority]}>Prioridad</Text>
       {technician ? <Text style={[s.heading, s.deadline]}>Plazo</Text> : null}
@@ -108,8 +108,8 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', gap: 12, paddingHorizontal: 14, paddingVertical: 10 },
   heading: { fontSize: 12, fontWeight: '700', color: theme.colors.muted },
   row: {
-    paddingHorizontal: 14, paddingVertical: 12, gap: 8, borderBottomWidth: 1,
-    borderColor: theme.colors.border, backgroundColor: theme.colors.surface,
+    paddingHorizontal: 14, paddingVertical: 12, gap: 8, borderWidth: 1, borderRadius: 12,
+    borderColor: theme.colors.borderStrong, backgroundColor: theme.colors.surface,
   },
   rowWide: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   subject: { flex: 1, minWidth: 0 },
