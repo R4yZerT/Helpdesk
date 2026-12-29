@@ -39,7 +39,9 @@ function ActionButton({ label, type, active, onPress }: {
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onPress={onPress}
     style={({ pressed }) => [s.button, active && s.activeButton, focused && s.focus, pressed && s.pressed]}>
     <Glyph type={type} /><Text style={[s.buttonText, active && s.activeText]}>{label}</Text>
-    {type === 'download' ? <Text accessible={false} style={s.chevron}>⌄</Text> : null}
+    {type === 'download' ? <View accessible={false} style={s.chevronBox}>
+      <View style={s.chevronMark} />
+    </View> : null}
   </Pressable>;
 }
 
@@ -90,7 +92,8 @@ const s = StyleSheet.create({
   activeText: { color: theme.colors.primaryDark },
   focus: { borderColor: theme.colors.primaryDark, borderWidth: 2 },
   pressed: { backgroundColor: theme.colors.surfaceAlt },
-  chevron: { fontSize: 18, color: theme.colors.textSoft },
+  chevronBox: { width: 16, height: 20, alignItems: 'center', justifyContent: 'center' },
+  chevronMark: { width: 8, height: 8, borderRightWidth: 2, borderBottomWidth: 2, borderColor: theme.colors.textSoft, transform: [{ translateY: -2 }, { rotate: '45deg' }] },
   glyph: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   arrowStem: { position: 'absolute', top: 2, width: 2, height: 10, backgroundColor: theme.colors.primaryDark, borderRadius: 1 },
   arrowHead: { position: 'absolute', top: 6, width: 8, height: 8, borderRightWidth: 2, borderBottomWidth: 2, borderColor: theme.colors.primaryDark, transform: [{ rotate: '45deg' }] },

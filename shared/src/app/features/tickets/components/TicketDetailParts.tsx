@@ -41,7 +41,7 @@ export function TicketSummary({ ticket, mesa, categoria, tecnico, compact = fals
         <Field compact={compact} label="Dependencia" value={mesa} testID="ticket-detail-dependency" />
         {categoria ? <Field compact={compact} label="Categoría" value={categoria} /> : null}
         <Field label="Prioridad" value={formatPrioridad(ticket.prioridad)} tone={urgent ? 'urgent' : undefined} compact={compact} />
-        <Field compact={compact} label="Técnico" value={tecnico} />
+        <Field compact={compact} label="Técnico" value={tecnico} testID="ticket-detail-technician" />
         <Field compact={compact} label="SLA" value={sla} tone={status === 'vencido' || status === 'vencido_tarde' ? 'danger' : status === 'por_vencer' ? 'urgent' : undefined} testID="ticket-detail-sla" />
       </View>
     </Card>

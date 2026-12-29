@@ -53,7 +53,7 @@ async function logout(page: Page) {
 test('el solicitante crea un ticket asignado, lo encuentra y lo cancela', async ({ page }) => {
   const title = `E2E cancelar ${randomUUID()}`;
   await newTicket(page, title);
-  await expect(page.getByTestId('ticket-detail-summary')).toContainText('Técnico · Técnico E2E');
+  await expect(page.getByTestId('ticket-detail-technician')).toContainText('Técnico E2E');
   await expect(page.getByTestId('ticket-detail-status')).toHaveCount(1);
   await expect(page.getByTestId('ticket-detail-dependency')).toHaveCount(1);
   await expect(page.getByTestId('ticket-detail-sla')).toHaveCount(1);
