@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
-import { PaletteHost, fetchMesas, listMyTickets, theme, type ComandoNav, type Mesa, type TicketResultado } from '../../../index.js';
+import { PaletteHost, fetchCategorias, fetchMesas, listMyTickets, theme, type ComandoNav, type Mesa, type TicketCategoria, type TicketResultado } from '../../../index.js';
 import { useTicketInbox } from '../../logic/useTicketInbox.js';
 import { useAppServices } from '../../services.js';
 import { TicketFilters } from './components/TicketFilters';
@@ -25,9 +25,13 @@ export function MisSolicitudesScreen({ navigation }: Props) {
   const isWide = width >= 1024;
   const inbox = useTicketInbox('mis-solicitudes', listMyTickets);
   const [mesas, setMesas] = useState<Mesa[]>([]);
+  const [categorias, setCategorias] = useState<TicketCategoria[]>([]);
   const [paletteVisible, setPaletteVisible] = useState(false);
 
-  useEffect(() => { void fetchMesas(supabase).then(setMesas).catch(() => {}); }, [supabase]);
+  useEffect(() => {
+    void fetchMesas(supabase).then(setMesas).catch(() => {});
+    void fetchCategorias(supabase).then(setCategorias).catch(() => {});
+  }, [supabase]);
 
   const paletteNav = { navigate: (screen: string, params?: Record<string, unknown>) => (navigation as unknown as { navigate: (name: string, args?: object) => void }).navigate(screen, params) };
   const buscarTicketsPalette = useCallback(async (texto: string): Promise<TicketResultado[]> => {
@@ -41,6 +45,11 @@ export function MisSolicitudesScreen({ navigation }: Props) {
 
   return (
     <View style={s.screen} testID="requester-inbox">
+      <View style={s.pageHeader}>
+        <View style={s.titleGroup}>
+          <Text accessibilityRole="header" style={s.title}>Mis solicitudes</Text>
+          <Text style={s.subtitle}>Consulta el estado y el seguimiento de tus tickets.</Text>
+        </View>
       <View style={s.actions}>
         <Pressable onPress={() => setPaletteVisible(true)} style={s.action}
           accessibilityRole="button" accessibilityLabel="Abrir buscador de comandos">
@@ -51,14 +60,15 @@ export function MisSolicitudesScreen({ navigation }: Props) {
           <Text style={s.primaryText}>Nueva solicitud</Text>
         </Pressable>
       </View>
-      <TicketFilters {...inbox} isWide={isWide} />
+      </View>
+      <TicketFilters {...inbox} isWide={isWide} mesas={mesas} categorias={categorias} />
       <FlatList
         data={inbox.tickets}
         keyExtractor={ticket => ticket.id}
         renderItem={({ item }) => (
-          <TicketRow ticket={item} isWide={isWide}
+          <View style={s.ticketCard}><TicketRow ticket={item} isWide={isWide}
             dependency={mesas.find(mesa => mesa.id === item.mesaId)?.nombre ?? (item.mesaId ? `Mesa ${item.mesaId}` : 'Sin dependencia')}
-            onPress={() => navigation.navigate('DetalleTicket', { id: item.id })} />
+            onPress={() => navigation.navigate('DetalleTicket', { id: item.id })} /></View>
         )}
         ListHeaderComponent={isWide && inbox.tickets.length > 0 ? <TicketListHeader /> : null}
         ListEmptyComponent={
@@ -85,13 +95,18 @@ export function MisSolicitudesScreen({ navigation }: Props) {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.colors.bg },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, alignItems: 'center', paddingHorizontal: 16, paddingTop: 12 },
+  screen: { flex: 1, width: '100%', maxWidth: 1200, alignSelf: 'center', backgroundColor: theme.colors.bg },
+  pageHeader: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 4, gap: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
+  titleGroup: { gap: 4, flexShrink: 1 },
+  title: { fontSize: 26, fontWeight: '700', color: theme.colors.text },
+  subtitle: { fontSize: 14, color: theme.colors.textSoft },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, alignItems: 'center', paddingHorizontal: 0, paddingTop: 0 },
   action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   link: { color: theme.colors.primaryDark, fontWeight: '700', fontSize: 13 },
   primary: { minHeight: 44, justifyContent: 'center', backgroundColor: theme.colors.primaryDark, paddingHorizontal: 14, borderRadius: 10 },
   primaryText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  list: { paddingHorizontal: 16, paddingBottom: 24 },
+  list: { paddingHorizontal: 16, paddingBottom: 24, gap: 8 },
+  ticketCard: { borderWidth: 1, borderColor: theme.colors.borderStrong, borderRadius: 12, overflow: 'hidden', backgroundColor: theme.colors.surface },
   empty: { alignItems: 'center', padding: 24, gap: 8 },
   muted: { color: theme.colors.textSoft, fontSize: 13 },
 });

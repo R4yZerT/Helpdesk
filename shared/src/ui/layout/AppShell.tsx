@@ -7,6 +7,7 @@ import { theme } from '../theme.js';
 import { Sidebar, type SidebarItem } from './Sidebar.js';
 import { AppFooter } from './AppFooter.js';
 import { Clock } from '../Clock.js';
+import { IconMenu } from '../icons.js';
 
 export const APPSHELL_SIDEBAR_W = 256;
 export const APPSHELL_RAIL_W = 72;
@@ -164,7 +165,7 @@ export function AppShell({
     <View style={s.rootMobile}>
       <View style={s.mobileTopBar}>
         <Pressable onPress={() => setDrawerOpen((v) => !v)} style={s.burger} accessibilityRole="button" accessibilityLabel="Abrir menú">
-          <Text style={s.burgerText}>☰</Text>
+          <IconMenu size={20} color={theme.colors.textSoft} />
         </Pressable>
         <Text style={s.mobileTitle} numberOfLines={1}>
           {topTitle}

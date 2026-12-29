@@ -1,9 +1,9 @@
 import { useAppServices } from '../../services.js';
 // RF-01 / RF-04 — Login Corporativo Stitch (HelpDesk - Login Corporativo 0500513c)
 // Screenshot 0500513c Desktop & Mobile — fidelity #0E87E2 / #FD7C06 / #F6F8FB / Inter+JetBrains
-import { useMemo,useState } from 'react';
+import { useState } from 'react';
 import { Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions } from 'react-native';
-import { IconEye,IconEyeOff,IconLock,strengthLabel,theme,validatePasswordSync } from '../../../index.js';
+import { FeedbackModal,IconEye,IconEyeOff,IconLock,theme } from '../../../index.js';
 
 export function LoginScreen({ navigation }: { navigation?: { navigate: (r: string) => void } }) {
   const { auth } = useAppServices();
@@ -16,17 +16,24 @@ export function LoginScreen({ navigation }: { navigation?: { navigate: (r: strin
   const [remember, setRemember] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const pwValidation = useMemo(() => (password ? validatePasswordSync(password) : null), [password]);
-  const pct = pwValidation ? ([0, 25, 50, 75, 100] as const)[pwValidation.score] : 0;
-  const strengthColors: Record<string, string> = { muy_debil: theme.colors.danger, debil: '#f59e0b', aceptable: '#3b82f6', fuerte: '#10b981' };
-  const barColor = pwValidation ? strengthColors[pwValidation.strength] : theme.colors.border;
-  const label = pwValidation ? strengthLabel(pwValidation.strength) : '—';
-
+  const [submitted, setSubmitted] = useState(false);
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
+  const message = localError ?? (error !== dismissedError ? error : null);
+  const invalidCredentials = !!message && /invalid login credentials|invalid credentials|credenciales incorrectas/i.test(message);
+  const identifierError = submitted && !identifier.trim() ? 'Escribe tu cédula o correo.' : null;
+  const passwordError = submitted && !password ? 'Escribe tu contraseña.' : invalidCredentials ? 'El usuario o la contraseña son incorrectos.' : null;
   const onSubmit = async () => {
+    setSubmitted(true);
     setLocalError(null);
-    if (!identifier.trim() || !password) { setLocalError('Cédula/correo y contraseña requeridos'); return; }
-    try { await signIn(identifier.trim(), password); } catch (e) { setLocalError(e instanceof Error ? e.message : 'Error de autenticación'); }
+    setDismissedError(error);
+    if (!identifier.trim() || !password) return;
+    try { await signIn(identifier.trim(), password); }
+    catch (e) {
+      const msg = typeof e === 'object' && e && 'message' in e ? String(e.message) : 'No se pudo iniciar sesión.';
+      setLocalError(msg);
+    }
   };
+  const clearError = () => { setLocalError(null); setDismissedError(error); };
 
   return (
     <View style={s.page}>
@@ -35,7 +42,7 @@ export function LoginScreen({ navigation }: { navigation?: { navigate: (r: strin
         <View style={s.topBar}>
           <View style={s.topBarInner}>
             <View style={s.brandRow}>
-              <View style={s.mark}><Text style={s.markText}>◈</Text></View>
+              <View style={s.mark}><Text style={s.markText}>H</Text></View>
               <View>
                 <Text style={s.brandTitle}>HelpDesk</Text>
                 <Text style={s.brandSub}>Gestión de solicitudes</Text>
@@ -53,12 +60,6 @@ export function LoginScreen({ navigation }: { navigation?: { navigate: (r: strin
             <Text style={s.h1}>Inicia sesión</Text>
             <Text style={s.sub}>Accede con tu cuenta corporativa</Text>
 
-            {(localError || error) ? (
-              <View style={s.errorBox} accessible accessibilityRole="alert">
-                <Text style={s.errorText}>{localError ?? error}</Text>
-              </View>
-            ) : null}
-
             <View style={s.field}>
               <Text style={s.label}>Cédula o correo corporativo *</Text>
               <View style={s.inputWrap}>
@@ -69,11 +70,12 @@ export function LoginScreen({ navigation }: { navigation?: { navigate: (r: strin
                   autoCapitalize="none"
                   keyboardType="default"
                   value={identifier}
-                  onChangeText={setIdentifier}
+                  onChangeText={v => { setIdentifier(v); clearError(); }}
                   style={s.input}
                   accessibilityLabel="Cédula o correo"
                 />
               </View>
+              {identifierError ? <Text accessibilityRole="alert" style={s.errorText}>{identifierError}</Text> : null}
             </View>
 
             <View style={s.field}>
@@ -88,7 +90,7 @@ export function LoginScreen({ navigation }: { navigation?: { navigate: (r: strin
                   placeholderTextColor={theme.colors.mutedSoft}
                   secureTextEntry={!showPass}
                   value={password}
-                  onChangeText={setPassword}
+                  onChangeText={v => { setPassword(v); clearError(); }}
                   style={[s.input, { flex: 1 }]}
                   accessibilityLabel="Contraseña"
                 />
@@ -96,11 +98,7 @@ export function LoginScreen({ navigation }: { navigation?: { navigate: (r: strin
                   {showPass ? <IconEyeOff size={18} color={theme.colors.mutedSoft} /> : <IconEye size={18} color={theme.colors.mutedSoft} />}
                 </Pressable>
               </View>
-              <View style={s.strengthRow}>
-                <View style={s.strengthBar}><View style={[s.strengthFill, { width: `${pct}%` as unknown as number, backgroundColor: barColor }]} /></View>
-                <Text style={s.strengthText}>Nivel de seguridad: <Text style={{ color: barColor, fontWeight: '700' }}>{label}{pwValidation ? ` · ${pwValidation.score}/4` : ''}</Text></Text>
-                <Text style={s.strengthHint}>{pwValidation?.reasons[0] ?? 'Mín. 8 caracteres'}</Text>
-              </View>
+              {passwordError ? <Text accessibilityRole="alert" style={s.errorText}>{passwordError}</Text> : null}
             </View>
 
             <Pressable onPress={() => setRemember((v) => !v)} style={s.checkRow} accessibilityRole="checkbox" accessibilityState={{ checked: remember }}>
@@ -119,6 +117,9 @@ export function LoginScreen({ navigation }: { navigation?: { navigate: (r: strin
           </View>
         </View>
       </ScrollView>
+      {message && !invalidCredentials ? <FeedbackModal visible variant="error" title="No se pudo iniciar sesión"
+        message={message} onClose={() => { setDismissedError(error); setLocalError(null); }}
+        onConfirm={() => { setDismissedError(error); setLocalError(null); }} /> : null}
     </View>
   );
 }
@@ -146,7 +147,7 @@ const s = StyleSheet.create({
   h1: { fontSize: 22, fontWeight: '800', color: theme.colors.text, letterSpacing: -0.4, marginTop: -6 },
   sub: { fontSize: 12, color: theme.colors.muted, marginTop: -8 },
   errorBox: { backgroundColor: '#FEF2F2', borderColor: '#FECACA', borderWidth: 1, borderRadius: 12, padding: 10 },
-  errorText: { color: '#7F1D1D', fontSize: 12, fontWeight: '600' },
+  errorText: { color: '#7F1D1D', fontSize: 14, fontWeight: '600' },
   field: { gap: 6 },
   label: { fontSize: 10, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: theme.colors.textSoft },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

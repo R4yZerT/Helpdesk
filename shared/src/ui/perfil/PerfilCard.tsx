@@ -1,7 +1,5 @@
-// RF-27 — Mi Perfil Sleek v2 (contenedor único: avatar + datos; badge ✎ Editable / 🔒 Lectura distingue)
-// Reusable presentación usada por web y mobile (mismo contenido, layout diferente)
 import * as React from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { theme } from '../theme.js';
 import { FeedbackModal } from '../FeedbackModal.js';
 import { explainUserError } from '../../admin.js';
@@ -18,190 +16,147 @@ export type PerfilProps = {
   onSave: (patch: { nombre: string; email: string; telefono: string | null }) => Promise<void>;
   onAvatarPick: () => void;
   variant?: 'mobile' | 'web';
-  // compat: alias antiguo todavía aceptado pero ignorado si onSave existe
   onTelefonoSave?: (tel: string | null) => Promise<void>;
 };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export function PerfilCard({ nombre, email, cedula, rol, mesaNombre, telefono, avatarUrl, onSave, onAvatarPick, variant='mobile' }: PerfilProps) {
-  const [nom, setNom] = React.useState(nombre ?? '');
+export function PerfilCard({ nombre, email, cedula, rol, mesaNombre, telefono, avatarUrl, onSave, onAvatarPick }: PerfilProps) {
+  const wide = useWindowDimensions().width >= 900;
+  const [editing, setEditing] = React.useState(false);
+  const [nom, setNom] = React.useState(nombre);
   const [mail, setMail] = React.useState(email ?? '');
   const [tel, setTel] = React.useState(telefono ?? '');
+  const [touched, setTouched] = React.useState({ nom: false, mail: false, tel: false });
   const [saving, setSaving] = React.useState(false);
-  const [msg, setMsg] = React.useState<{ text: string; ok?: boolean } | null>(null);
-  const [confirmOpen, setConfirmOpen] = React.useState(false);
-  const [feedback, setFeedback] = React.useState<{ visible: boolean; variant: 'success' | 'error'; title: string; message?: string } | null>(null);
-  const [touched, setTouched] = React.useState<{ nom?: boolean; mail?: boolean; tel?: boolean }>({});
-  React.useEffect(()=>{ setNom(nombre ?? ''); }, [nombre]);
-  React.useEffect(()=>{ setMail(email ?? ''); }, [email]);
-  React.useEffect(()=>{ setTel(telefono ?? ''); }, [telefono]);
-  const nomTrim = nom.trim();
-  const mailTrim = mail.trim();
-  const telTrim = tel.trim();
-  const nomErr = !nomTrim ? 'Nombre requerido (vacío o solo espacios)' : nomTrim.length < 2 ? `Nombre muy corto: mínimo 2 caracteres (recibido: ${nomTrim.length})` : null;
-  const mailErr = !mailTrim ? 'Correo requerido' : !EMAIL_RE.test(mailTrim) ? 'Formato de correo inválido (ej: nombre@dominio.com)' : null;
-  const telErr = !telTrim ? null : !/^[-0-9 +()]{7,20}$/.test(telTrim) ? 'Formato: 7-20, solo dígitos, espacios, + ( ) -' : null;
-  const dirty = nomTrim !== (nombre ?? '').trim() || mailTrim !== (email ?? '').trim() || telTrim !== (telefono ?? '').trim();
-  const hasErr = !!(nomErr || mailErr || telErr);
-
-  // Resumen antes → después para el modal de confirmación
-  const changeSummary = [
-    nomTrim !== (nombre ?? '').trim() ? `• Nombre: ${nombre?.trim() || '—'} → ${nomTrim}` : null,
-    mailTrim !== (email ?? '').trim() ? `• Correo: ${email?.trim() || '—'} → ${mailTrim}` : null,
-    telTrim !== (telefono ?? '').trim() ? `• Teléfono: ${telefono?.trim() || '—'} → ${telTrim || '—'}` : null,
-  ].filter(Boolean).join('\n');
-
-  // Paso 1: valida y pide confirmación con resumen
+  const [confirm, setConfirm] = React.useState(false);
+  const [feedback, setFeedback] = React.useState<{ title: string; message: string; variant: 'success' | 'error' } | null>(null);
+  const nameError = nom.trim().length < 2 ? 'Escribe al menos 2 caracteres.' : null;
+  const mailError = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail.trim()) ? 'Escribe un correo válido.' : null;
+  const telError = tel.trim() && !/^[-0-9 +()]{7,20}$/.test(tel.trim()) ? 'Usa entre 7 y 20 dígitos o caracteres de teléfono.' : null;
+  const dirty = nom.trim() !== nombre.trim() || mail.trim() !== (email ?? '').trim() || tel.trim() !== (telefono ?? '').trim();
+  const reset = () => {
+    setNom(nombre); setMail(email ?? ''); setTel(telefono ?? '');
+    setTouched({ nom: false, mail: false, tel: false });
+  };
   const requestSave = () => {
     setTouched({ nom: true, mail: true, tel: true });
-    if (nomErr || mailErr || telErr) {
-      const msg = nomErr ?? mailErr ?? telErr ?? 'Corrige los campos marcados';
-      setMsg({ text: msg });
-      setFeedback({ visible: true, variant: 'error', title: 'Datos inválidos', message: msg });
-      return;
-    }
-    if (!dirty) return;
-    setConfirmOpen(true);
+    if (!nameError && !mailError && !telError && dirty) setConfirm(true);
   };
-
-  // Paso 2: se ejecuta solo al confirmar en el modal
-  const doSave = async () => {
-    setSaving(true); setMsg(null);
+  const save = async () => {
+    setSaving(true);
     try {
-      await onSave({ nombre: nomTrim, email: mailTrim, telefono: telTrim || null });
-      setConfirmOpen(false);
-      setMsg({ text: 'Cambios guardados ✓', ok: true }); setTimeout(()=>setMsg(null), 2500);
-    } catch(e:any){
-      const msg = explainUserError(e);
-      setMsg({ text: msg });
-      setFeedback({ visible: true, variant: 'error', title: 'Error al guardar perfil', message: msg });
+      await onSave({ nombre: nom.trim(), email: mail.trim(), telefono: tel.trim() || null });
+      setConfirm(false); setEditing(false);
+      setFeedback({ variant: 'success', title: 'Perfil actualizado', message: 'Los cambios se guardaron correctamente.' });
+    } catch (error) {
+      setConfirm(false);
+      setFeedback({ variant: 'error', title: 'No se pudo guardar', message: explainUserError(error) });
     } finally { setSaving(false); }
   };
-
-  const isWeb = variant==='web';
-  return (
-    <View style={[s.root, isWeb && s.rootWeb]}>
-      {/* Contenedor único — avatar + todos los datos (editables y lectura) */}
-      <View style={s.card}>
-        {/* Encabezado avatar */}
-        <View style={s.avatarRow}>
-          {avatarUrl ? (
-          <View style={s.avatarWrap}>
-            <Image source={{ uri: avatarUrl }} style={s.avatarImg} />
-          </View>
-          ) : null}
-          <View style={{ flex:1, gap:4 }}>
-            <Text style={s.nombre}>{nombre}</Text>
-            <Text style={s.rol}>{formatRol(rol as never)}{mesaNombre ? ` · ${mesaNombre}` : ''}</Text>
-          </View>
-        </View>
-        <Pressable onPress={onAvatarPick} style={s.btnGhost} accessibilityRole="button" accessibilityLabel="Cambiar foto de perfil"><Text style={s.btnGhostText}>Cambiar foto</Text></Pressable>
-        <Text style={s.hint}>JPG/PNG/WebP máx 5 MB.</Text>
-
-        <View style={s.divider} />
-
-        <Text style={s.cardTitle}>Datos de la cuenta</Text>
-        <Text style={s.cardSub}>Los campos con ✎ Editable se pueden modificar y se guardan juntos. Los marcados 🔒 Lectura los gestiona tu organización.</Text>
-
-        {/* ——— Editables ——— */}
-        <View style={s.fieldGap}>
-          <FieldLabel label="Nombre completo *" editable />
-          <View style={[s.inputWrap, touched.nom && nomErr && s.inputErr, touched.nom && nomErr && s.inputErrBg]}>
-            <TextInput value={nom} onChangeText={(v)=>{ setNom(v); if(!touched.nom) setTouched(t=>({...t, nom:true})); }} onBlur={()=> setTouched(t=>({...t, nom:true}))} placeholder="Nombre completo" style={s.input} placeholderTextColor={theme.colors.mutedSoft} accessibilityLabel="Nombre completo, campo editable" />
-          </View>
-          {touched.nom && nomErr ? <Text style={s.err}>{nomErr}</Text> : null}
-        </View>
-        <View style={s.fieldGap}>
-          <FieldLabel label="Correo *" editable />
-          <View style={[s.inputWrap, touched.mail && mailErr && s.inputErr, touched.mail && mailErr && s.inputErrBg]}>
-            <TextInput value={mail} onChangeText={(v)=>{ setMail(v); if(!touched.mail) setTouched(t=>({...t, mail:true})); }} onBlur={()=> setTouched(t=>({...t, mail:true}))} placeholder="correo@ejemplo.com" keyboardType="email-address" autoCapitalize="none" style={s.input} placeholderTextColor={theme.colors.mutedSoft} accessibilityLabel="Correo, campo editable" />
-          </View>
-          {touched.mail && mailErr ? <Text style={s.err}>{mailErr}</Text> : null}
-        </View>
-        <View style={s.fieldGap}>
-          <FieldLabel label="Teléfono" editable />
-          <View style={[s.inputWrap, touched.tel && telErr && s.inputErr, touched.tel && telErr && s.inputErrBg]}>
-            <TextInput value={tel} onChangeText={(v)=>{ setTel(v); if(!touched.tel) setTouched(t=>({...t, tel:true})); }} onBlur={()=> setTouched(t=>({...t, tel:true}))} placeholder="Ej: 300 123 4567" keyboardType="phone-pad" style={s.input} placeholderTextColor={theme.colors.mutedSoft} accessibilityLabel="Teléfono, campo editable" />
-          </View>
-          {touched.tel && telErr ? <Text style={s.err}>{telErr}</Text> : null}
-        </View>
-
-        {/* ——— Solo lectura (mismo contenedor, factor UI: fondo gris + badge 🔒) ——— */}
-        <View style={s.fieldGap}>
-          <FieldLabel label="Cédula" editable={false} />
-          <View style={s.readBox} accessible accessibilityLabel="Cédula, solo lectura" accessibilityState={{ disabled: true }}>
-            <Text style={s.readValue} numberOfLines={2}>{cedula ?? '—'}</Text>
-          </View>
-        </View>
-        <View style={s.fieldGap}>
-          <FieldLabel label="Rol" editable={false} />
-          <View style={s.readBox} accessible accessibilityLabel="Rol, solo lectura" accessibilityState={{ disabled: true }}>
-            <Text style={s.readValue} numberOfLines={2}>{formatRol(rol as never)}</Text>
-          </View>
-        </View>
-        <View style={s.fieldGap}>
-          <FieldLabel label="Dependencia" editable={false} />
-          <View style={s.readBox} accessible accessibilityLabel="Dependencia, solo lectura" accessibilityState={{ disabled: true }}>
-            <Text style={s.readValue} numberOfLines={2}>{mesaNombre ?? '—'}</Text>
-          </View>
-        </View>
-
-        {msg ? <Text style={[s.msg, msg.ok && { color: theme.colors.success }]}>{msg.text}</Text> : null}
-        <Pressable onPress={requestSave} disabled={!dirty || saving} style={[s.btnPrimary, (!dirty || saving) && { opacity:0.45 }]} accessibilityRole="button" accessibilityLabel="Guardar cambios del perfil" accessibilityState={{ disabled: !dirty || saving }}><Text style={s.btnPrimaryText}>{saving ? 'Guardando…' : 'Guardar cambios'}</Text></Pressable>
-        <FeedbackModal visible={confirmOpen} variant="confirm" title="Confirmar cambios de perfil" message={changeSummary ? `Se aplicarán estos cambios:\n${changeSummary}` : undefined} confirmText="Confirmar cambios" cancelText="Revisar" loading={saving} onConfirm={doSave} onClose={() => setConfirmOpen(false)} onCancel={() => setConfirmOpen(false)} />
-        {feedback ? <FeedbackModal visible={feedback.visible} variant={feedback.variant as never} title={feedback.title} message={feedback.message} onClose={() => setFeedback(null)} onConfirm={() => setFeedback(null)} /> : null}
+  const initials = nombre.trim().split(/\s+/).slice(0, 2).map(n => n[0]?.toUpperCase()).join('') || 'U';
+  return <View style={[s.root, wide && s.wide]}>
+    <View style={[s.card, wide && s.identityWide]}>
+      <View style={s.identity}>
+        {avatarUrl ? <Image source={{ uri: avatarUrl }} style={s.avatar} /> :
+          <View style={[s.avatar, s.initials]}><Text style={s.initialText}>{initials}</Text></View>}
+        <Text style={s.name}>{nombre}</Text>
+        <Text style={s.role}>{formatRol(rol as never)}</Text>
       </View>
+      <Pressable accessibilityRole="button" onPress={onAvatarPick} style={s.secondary}>
+        <Text style={s.secondaryText}>Cambiar foto</Text>
+      </Pressable>
+      <Text style={s.hint}>JPG, PNG o WebP. Máximo 5 MB.</Text>
+      <View style={s.divider} />
+      <Text accessibilityRole="header" style={s.heading}>Información de cuenta</Text>
+      <ReadField label="Cédula" value={cedula} />
+      <ReadField label="Rol" value={formatRol(rol as never)} />
+      <ReadField label="Dependencia" value={mesaNombre} />
     </View>
-  );
+    <View style={[s.card, wide && s.contactWide]}>
+      <View style={s.sectionHead}>
+        <Text accessibilityRole="header" style={s.heading}>Datos personales</Text>
+        <Text style={s.description}>{editing ? 'Actualiza tus datos de contacto.' : 'Consulta y actualiza tus datos de contacto.'}</Text>
+      </View>
+      {editing ? <>
+        <EditField label="Nombre completo" value={nom} onChange={setNom} error={touched.nom ? nameError : null}
+          onBlur={() => setTouched(t => ({ ...t, nom: true }))} />
+        <EditField label="Correo" value={mail} onChange={setMail} error={touched.mail ? mailError : null}
+          keyboardType="email-address" onBlur={() => setTouched(t => ({ ...t, mail: true }))} />
+        <EditField label="Teléfono" value={tel} onChange={setTel} error={touched.tel ? telError : null}
+          keyboardType="phone-pad" onBlur={() => setTouched(t => ({ ...t, tel: true }))} />
+        <View style={s.actions}>
+          <Pressable accessibilityRole="button" disabled={saving} onPress={() => { reset(); setEditing(false); }} style={s.secondary}>
+            <Text style={s.secondaryText}>Cancelar</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={!dirty || saving} accessibilityState={{ disabled: !dirty || saving }}
+            onPress={requestSave} style={[s.primary, (!dirty || saving) && s.disabled]}>
+            <Text style={[s.primaryText, (!dirty || saving) && s.disabledText]}>Guardar cambios</Text>
+          </Pressable>
+        </View>
+      </> : <>
+        <ReadField label="Nombre completo" value={nombre} />
+        <ReadField label="Correo" value={email} />
+        <ReadField label="Teléfono" value={telefono} />
+        <Pressable accessibilityRole="button" onPress={() => { reset(); setEditing(true); }} style={s.primary}>
+          <Text style={s.primaryText}>Editar datos personales</Text>
+        </Pressable>
+      </>}
+    </View>
+    <FeedbackModal visible={confirm} variant="confirm" title="Confirmar cambios de perfil"
+      message="Se actualizarán tus datos personales." confirmText="Guardar cambios" cancelText="Seguir editando"
+      loading={saving} onConfirm={save} onClose={() => setConfirm(false)} />
+    {feedback ? <FeedbackModal visible variant={feedback.variant} title={feedback.title} message={feedback.message}
+      onClose={() => setFeedback(null)} onConfirm={() => setFeedback(null)} /> : null}
+  </View>;
 }
 
-// Etiqueta de campo con indicador UI de editabilidad: badge ✎ Editable (azul) vs 🔒 Lectura (gris)
-function FieldLabel({ label, editable }: { label: string; editable: boolean }) {
-  return (
-    <View style={s.labelRow}>
-      <Text style={s.fieldLabel}>{label}</Text>
-      <View style={[s.badge, editable ? s.badgeEdit : s.badgeRead]} accessible accessibilityLabel={editable ? `${label} editable` : `${label} solo lectura`}>
-        <Text style={[s.badgeText, editable ? s.badgeEditText : s.badgeReadText]}>{editable ? '✎ Editable' : '🔒 Lectura'}</Text>
-      </View>
-    </View>
-  );
+function ReadField({ label, value }: { label: string; value: string | null }) {
+  return <View style={s.readField}><Text style={s.label}>{label}</Text><Text style={s.value}>{value || 'Sin registrar'}</Text></View>;
+}
+
+function EditField({ label, value, onChange, onBlur, error, keyboardType }: {
+  label: string; value: string; onChange: (v: string) => void; onBlur: () => void;
+  error: string | null; keyboardType?: 'email-address' | 'phone-pad';
+}) {
+  const [focused, setFocused] = React.useState(false);
+  return <View style={s.field}>
+    <Text style={s.label}>{label}</Text>
+    <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} onBlur={() => { setFocused(false); onBlur(); }}
+      onFocus={() => setFocused(true)} keyboardType={keyboardType} autoCapitalize={keyboardType === 'email-address' ? 'none' : 'words'}
+      style={[s.input, focused && s.focus, !!error && s.invalid]} />
+    {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
+  </View>;
 }
 
 const s = StyleSheet.create({
-  root: { gap: 16, padding: 16 },
-  rootWeb: { maxWidth: 680, alignSelf: 'center', width: '100%' as any },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: theme.colors.border, padding: 20, gap: 10, ...theme.shadow.soft as any },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: theme.colors.text },
-  cardSub: { fontSize: 12, color: theme.colors.muted, lineHeight: 16 },
-  avatarRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  avatarWrap: { width: 72, height: 72, borderRadius: 36, overflow: 'hidden', borderWidth: 2, borderColor: theme.colors.border },
-  avatarImg: { width: 72, height: 72, borderRadius: 36 },
-  nombre: { fontSize: 18, fontWeight: '800', color: theme.colors.text },
-  rol: { fontSize: 12, color: theme.colors.muted, fontWeight: '600' },
-  hint: { fontSize: 11, color: theme.colors.mutedSoft },
-  divider: { height: 1, backgroundColor: theme.colors.border, marginVertical: 6 },
-  fieldGap: { gap: 6 },
-  // Fila etiqueta + badge indicador
-  labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  fieldLabel: { fontSize: 11, fontWeight: '700', color: theme.colors.textSoft, letterSpacing: 0.3 },
-  badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1 },
-  badgeEdit: { backgroundColor: theme.colors.primarySoft, borderColor: '#BFDBFE' },
-  badgeRead: { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' },
-  badgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.2 },
-  badgeEditText: { color: theme.colors.primaryDark },
-  badgeReadText: { color: theme.colors.muted },
-  inputWrap: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 12, backgroundColor: '#FFFFFF', paddingHorizontal: 12, height: 44, justifyContent: 'center' },
-  inputErr: { borderColor: theme.colors.danger, borderWidth: 1.5 },
-  inputErrBg: { backgroundColor: '#FEF2F2' },
-  input: { fontSize: 14, color: theme.colors.text, flex: 1 },
-  err: { fontSize: 11, color: theme.colors.danger },
-  msg: { fontSize: 12, color: theme.colors.muted, fontWeight: '600' },
-  btnPrimary: { backgroundColor: theme.colors.primary, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-  btnPrimaryText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
-  btnGhost: { borderWidth: 1, borderColor: theme.colors.border, backgroundColor: '#FFFFFF', height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  btnGhostText: { color: theme.colors.textSoft, fontWeight: '700', fontSize: 13 },
-  // Caja solo lectura: mismo contenedor, factor UI gris + sin interacción
-  readBox: { backgroundColor: '#F6F8FB', borderRadius: 12, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 12, minHeight: 44, justifyContent: 'center' },
-  readValue: { fontSize: 14, fontWeight: '600', color: theme.colors.text },
+  root: { width: '100%', maxWidth: 1000, alignSelf: 'center', padding: 16, gap: 16 },
+  wide: { flexDirection: 'row', alignItems: 'flex-start', padding: 24, gap: 20 },
+  card: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.borderStrong, borderRadius: 18, padding: 20, gap: 14 },
+  identityWide: { width: 290 },
+  contactWide: { flex: 1, minWidth: 0 },
+  identity: { alignItems: 'center', gap: 8 },
+  avatar: { width: 76, height: 76, borderRadius: 38 },
+  initials: { backgroundColor: theme.colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  initialText: { fontSize: 26, fontWeight: '700', color: theme.colors.primaryDark },
+  name: { fontSize: 20, fontWeight: '700', color: theme.colors.text, textAlign: 'center' },
+  role: { fontSize: 13, fontWeight: '700', color: theme.colors.primaryDark, backgroundColor: theme.colors.primarySoft, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
+  heading: { fontSize: 18, fontWeight: '700', color: theme.colors.text },
+  description: { fontSize: 14, color: theme.colors.textSoft, lineHeight: 20 },
+  sectionHead: { gap: 4, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
+  divider: { height: 1, backgroundColor: theme.colors.border },
+  readField: { gap: 4, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
+  label: { fontSize: 13, fontWeight: '600', color: theme.colors.textSoft },
+  value: { fontSize: 15, fontWeight: '600', color: theme.colors.text },
+  field: { gap: 6 },
+  input: { minHeight: 46, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.borderStrong, paddingHorizontal: 12, fontSize: 15, color: theme.colors.text, backgroundColor: theme.colors.surface },
+  focus: { borderColor: theme.colors.primaryDark, borderWidth: 2 },
+  invalid: { borderColor: theme.colors.danger },
+  error: { color: '#991B1B', fontSize: 13 },
+  hint: { fontSize: 12, color: theme.colors.muted, textAlign: 'center' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-end' },
+  primary: { minHeight: 46, backgroundColor: '#0A5CB8', paddingHorizontal: 16, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  secondary: { minHeight: 44, borderWidth: 1, borderColor: theme.colors.borderStrong, borderRadius: 10, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  secondaryText: { color: theme.colors.primaryDark, fontSize: 14, fontWeight: '700' },
+  disabled: { backgroundColor: '#E2E8F0' },
+  disabledText: { color: '#475569' },
 });
