@@ -1,31 +1,22 @@
+import { useWindowDimensions } from 'react-native';
+import { TicketInboxHeader, TicketListActions } from '../tickets/components/TicketInboxHeader';
+import { TicketListHeader, TicketRow } from '../tickets/components/TicketRow';
+import { TicketFilters } from '../tickets/components/TicketFilters';
 import { useAdminMesaTickets } from '../../logic/useAdminMesaTickets.js';
 // RF replanteo — Admin: tickets de su dependencia (mesa) con asignación a técnico de la misma dependencia
 // Scoping: admin ve solo tickets donde mesa_id == profile.mesa_id (TIC solo TIC). Si admin sin mesa -> vacio + aviso.
 import { ActivityIndicator,FlatList,Pressable,StyleSheet,Text,View } from 'react-native';
-import { Badge,BulkPanel,Card,Divider,FeedbackModal,FilterDropdown,FilterToolbar,formatEstado,formatPrioridad,PRIORIDAD_OPTIONS,TecnicoChip,theme } from '../../../index.js';
+import { BulkPanel,FeedbackModal,FilterDropdown,theme } from '../../../index.js';
 
 
 type TecnicoOpt = { id: string; full_name: string | null; email: string | null };
 
-function prioridadTone(p: string): 'success' | 'warning' | 'danger' | 'accent' | 'info' {
-  if (p === 'critica') return 'accent';
-  if (p === 'alta') return 'danger';
-  if (p === 'media') return 'warning';
-  return 'success';
-}
-function estadoTone(e: string): 'muted' | 'info' | 'success' | 'ink' | 'danger' {
-  if (e === 'abierto') return 'muted';
-  if (e === 'en_proceso') return 'info';
-  if (e === 'solucionado') return 'success';
-  if (e === 'cerrado') return 'ink';
-  if (e === 'devuelto') return 'danger';
-  return 'muted';
-}
-
 type Props = { navigation?: { navigate: (name: 'DetalleTicket', params: { id: string }) => void } };
 
 export function AdminMesaTicketsScreen({ navigation }: Props) {
+  const { width } = useWindowDimensions();
   const {
+    estado, setEstado, categoriaId, setCategoriaId, categorias, desde, setDesde, hasta, setHasta, total, page, setPage, clearSearch, clearFilters,
     mesaId,
     q,
     setQ,
@@ -58,59 +49,47 @@ export function AdminMesaTicketsScreen({ navigation }: Props) {
   if (mesaId == null) {
     return <View style={s.center}><Text style={s.emptyTitle}>Sin dependencia asignada</Text><Text style={s.mutedCenter}>Tu perfil no tiene mesa asignada. Contacta a un administrador.</Text></View>;
   }
-  if (loading) return <View style={s.center}><ActivityIndicator color={theme.colors.primary}/><Text style={s.muted}>Cargando tickets…</Text></View>;
+
 
   return (
     <View style={s.wrap}>
       {errorMsg? <View style={s.header}><Text style={s.error}>{errorMsg}</Text></View>:null}
-      <View style={s.filterCard}>
-        <FilterToolbar value={q} onChangeText={setQ} placeholder="Buscar por ticket (#, asunto)" layout="stack">
+      <TicketInboxHeader title="Tickets de la dependencia" subtitle="Consulta y gestiona las solicitudes de tu mesa." />
+      <TicketFilters isWide={width >= 1024} q={q} setQ={setQ} estado={estado} setEstado={setEstado}
+        prioridad={(prioridadFilter as never) || ''} setPrioridad={setPrioridadFilter}
+        categoriaId={categoriaId} setCategoriaId={setCategoriaId} categorias={categorias}
+        desde={desde} setDesde={setDesde} hasta={hasta} setHasta={setHasta}
+        total={total} clearSearch={clearSearch} clearFilters={clearFilters}
+        extraFilterCount={Number(!!tecnicoFilter) + Number(!!asignacionFilter)}
+        listActions={<TicketListActions selectionMode={modoBulk}
+          hasVisible={tickets.length > 0} allVisibleSelected={tickets.length > 0 && tickets.every(t => seleccion.includes(t.id))}
+          onSelectVisible={() => setSeleccion(previous => {
+            const visible = tickets.map(t => t.id);
+            return visible.every(id => previous.includes(id))
+              ? previous.filter(id => !visible.includes(id))
+              : [...new Set([...previous, ...visible])];
+          })} exports={{ CSV: onExportCsv, PNG: onExportPng, PDF: onExportPdf }}
+          onToggleSelection={() => { setModoBulk(v => !v); setSeleccion([]); setResultadoBulk(null); }} />}>
+        <View style={s.adminFilters}>
           <FilterDropdown label="Técnico" value={tecnicoFilter as never} options={[{ value: '' as never, label: 'Todos' }, ...tecnicos.map(t=> ({ value: t.id as never, label: (t.full_name ?? t.email ?? t.id) }))]} onSelect={v=> { setTecnicoFilter(v as string); if (v) setAsignacionFilter(''); }} placeholder="Todos" />
           <FilterDropdown label="Asignación" value={asignacionFilter as never} options={[{ value: '' as never, label: 'Todas' }, { value: 'asignadas' as never, label: 'Asignadas' }, { value: 'no_asignadas' as never, label: 'Sin asignar' }]} onSelect={v=> { setAsignacionFilter(v as string); if (v) setTecnicoFilter(''); }} placeholder="Todas" />
-          <FilterDropdown label="Prioridad" value={prioridadFilter as never} options={PRIORIDAD_OPTIONS as never} onSelect={v=> setPrioridadFilter(v as string)} placeholder="Todas" />
-        </FilterToolbar>
-      </View>
-      <View style={s.exportRow}>
-        <Pressable onPress={onExportCsv} style={s.exportBtn} accessibilityRole="button" accessibilityLabel="Exportar CSV tickets de mi dependencia"><Text style={s.exportBtnText}>CSV</Text></Pressable>
-        <Pressable onPress={onExportPng} style={[s.exportBtn, s.exportBtnGhost]} accessibilityRole="button"><Text style={[s.exportBtnText, { color: theme.colors.text }]}>PNG</Text></Pressable>
-        <Pressable onPress={onExportPdf} style={[s.exportBtn, s.exportBtnGhost]} accessibilityRole="button"><Text style={[s.exportBtnText, { color: theme.colors.text }]}>PDF</Text></Pressable>
-        <Pressable onPress={() => { setModoBulk((v) => !v); setSeleccion([]); setResultadoBulk(null); }} style={[s.exportBtn, s.exportBtnGhost]} accessibilityRole="button" accessibilityLabel="Selección en lote"><Text style={[s.exportBtnText, { color: theme.colors.text }]}>{modoBulk ? 'Cancelar selección' : 'Lote'}</Text></Pressable>
-      </View>
+        </View>
+      </TicketFilters>
       <View nativeID="admin-export-root" style={{ flex: 1 }}>
       <FlatList data={tickets} keyExtractor={t=>t.id} contentContainerStyle={s.listContent}
-        ListEmptyComponent={<View style={s.empty}><Text style={s.emptyTitle}>Sin tickets</Text><Text style={s.mutedCenter}>No hay tickets para esta dependencia.</Text></View>}
-        renderItem={({item})=> {
-          const marcado = seleccion.includes(item.id);
-          return (
-          <Pressable
-            onPress={() => (modoBulk ? toggleSeleccion(item.id) : (navigation as unknown as { navigate?: (name: string, params?: object) => void })?.navigate?.('DetalleTicket', { id: item.id }))}
-            style={({ pressed }) => [s.cardPress, pressed && { opacity: 0.96 }]}
-            accessibilityRole="button"
-            accessibilityLabel={`Ticket #${item.numero} ${item.asunto}`}
-          >
-          <Card style={s.card}>
-            <View style={s.cardTop}>
-              <Text style={s.cardId}>#{String(item.numero).padStart(4, '0')}</Text>
-              <View style={s.badges}>
-                <Badge label={formatPrioridad(item.prioridad as never)} tone={prioridadTone(item.prioridad)} />
-                <Badge label={formatEstado(item.estado as never)} tone={estadoTone(item.estado)} />
-              </View>
-            </View>
-            {modoBulk ? (
-              <Pressable onPress={() => toggleSeleccion(item.id)} style={[s.check, marcado && s.checkActive]} accessibilityRole="checkbox" accessibilityState={{ checked: marcado }} accessibilityLabel={`Seleccionar ticket #${item.numero}`}>
-                <Text style={[s.checkText, marcado && s.checkTextActive]}>{marcado ? '✓' : ''}</Text>
-              </Pressable>
-            ) : null}
-            <Text style={s.name} numberOfLines={2}>{item.asunto}</Text>
-            <Text style={s.muted} numberOfLines={2}>{item.descripcion}</Text>
-            <Divider />
-            <View style={s.metaRow}>
-              <TecnicoChip nombre={item.tecnicoAsignadoId ? (tecnicoNombres[item.tecnicoAsignadoId] ?? 'Técnico asignado') : null} />
-            </View>
-          </Card>
-          </Pressable>
-          );
-        }}
+        ListEmptyComponent={loading ? <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Cargando tickets" /> : <View style={s.empty}><Text style={s.emptyTitle}>Sin tickets</Text><Text style={s.mutedCenter}>No hay tickets para esta dependencia.</Text></View>}
+        ListHeaderComponent={width >= 1024 && tickets.length > 0 ? <TicketListHeader technician dependencyLabel="Técnico" /> : null}
+        renderItem={({item})=> (
+          <TicketRow ticket={item} isWide={width >= 1024} technician
+            dependency={item.tecnicoAsignadoId ? (tecnicoNombres[item.tecnicoAsignadoId] ?? 'Técnico asignado') : 'Sin asignar'}
+            selected={modoBulk ? seleccion.includes(item.id) : undefined}
+            onPress={() => modoBulk ? toggleSeleccion(item.id) : (navigation as unknown as { navigate?: (name: string, params?: object) => void })?.navigate?.('DetalleTicket', { id: item.id })} />
+        )}
+        ListFooterComponent={total > 20 ? <View style={s.exportRow}>
+          <Pressable accessibilityRole="button" disabled={page === 0} onPress={() => setPage(p => p - 1)} style={[s.exportBtn, s.exportBtnGhost, page === 0 && { opacity: 0.4 }]}><Text style={s.linkText}>Anterior</Text></Pressable>
+          <Text style={s.muted}>Página {page + 1}</Text>
+          <Pressable accessibilityRole="button" disabled={(page + 1) * 20 >= total} onPress={() => setPage(p => p + 1)} style={[s.exportBtn, s.exportBtnGhost, (page + 1) * 20 >= total && { opacity: 0.4 }]}><Text style={s.linkText}>Siguiente</Text></Pressable>
+        </View> : null}
       />
       </View>
       {feedback? <FeedbackModal visible={feedback.visible} variant={feedback.variant as never} title={feedback.title} message={feedback.message} onClose={()=>setFeedback(null)} onConfirm={()=>setFeedback(null)}/>:null}
@@ -131,11 +110,13 @@ export function AdminMesaTicketsScreen({ navigation }: Props) {
 }
 
 const s = StyleSheet.create({
-  exportRow:{flexDirection:'row', gap:8, marginHorizontal:12, marginBottom:8, justifyContent:'flex-end'},
-  exportBtn:{backgroundColor:theme.colors.primary, paddingHorizontal:12, height:32, borderRadius:theme.radius.sm, alignItems:'center', justifyContent:'center', borderWidth:1, borderColor:theme.colors.primary},
+  adminFilters:{flexDirection:'row', flexWrap:'wrap', gap:10},
+  linkText:{color:theme.colors.text, fontWeight:'700', fontSize:12},
+  exportRow:{flexDirection:'row', flexWrap:'wrap', alignItems:'center', gap:8, marginHorizontal:12, marginBottom:8, justifyContent:'flex-end'},
+  exportBtn:{backgroundColor:theme.colors.primary, paddingHorizontal:12, minHeight:44, borderRadius:theme.radius.sm, alignItems:'center', justifyContent:'center', borderWidth:1, borderColor:theme.colors.primary},
   exportBtnGhost:{backgroundColor:theme.colors.surface, borderColor:theme.colors.border},
   exportBtnText:{color:'#fff', fontWeight:'800', fontSize:11},
-  wrap:{flex:1, backgroundColor:theme.colors.bg},
+  wrap:{flex:1, width:'100%', maxWidth:1200, alignSelf:'center', backgroundColor:theme.colors.bg},
   center:{flex:1, alignItems:'center', justifyContent:'center', gap:10, backgroundColor:theme.colors.bg, padding:24},
   muted:{color:theme.colors.muted, fontSize:12},
   mutedCenter:{color:theme.colors.muted, fontSize:12, textAlign:'center'},

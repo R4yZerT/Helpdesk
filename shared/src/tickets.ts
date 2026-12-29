@@ -1,4 +1,5 @@
 import type { PrediccionCategoria } from './ia.js';
+import { ticketDateBounds } from './date-range.js';
 // RF-06/08/09 — Tipos, validación, listado paginado y detalle paralelo (Calidad: Performance/Seguridad/Usabilidad)
 import type { EstadoTicket, PrioridadTicket } from './types.js';
 import { getPrioridadPorSubcategoria } from './types.js';
@@ -385,6 +386,8 @@ export async function fetchAdjuntos(client: SupabaseClient, ticketId: string): P
 
 // RF-08 — Listado paginado server-side (Performance: filtra/ordena/pagina en DB)
 export type ListMyTicketsParams = {
+  desde?: string;
+  hasta?: string;
   estado?: EstadoTicket;
   prioridad?: PrioridadTicket;
   categoriaId?: number;
@@ -424,6 +427,9 @@ export async function listMyTickets(
     .order('id', { ascending: false })
     .range(from, to);
 
+  const bounds = ticketDateBounds(params.desde, params.hasta);
+  if (bounds.start) query = query.gte('creado_en', bounds.start);
+  if (bounds.endExclusive) query = query.lt('creado_en', bounds.endExclusive);
   if (params.estado && isEstadoTicket(params.estado)) {
     query = query.eq('estado', params.estado);
   }
@@ -668,6 +674,9 @@ export async function reassignTicket(
 export const PRIORIDAD_PESO: Record<PrioridadTicket, number> = { critica: 4, alta: 3, media: 2, baja: 1 };
 
 export type ListAssignedParams = {
+  desde?: string;
+  hasta?: string;
+  categoriaId?: number;
   estado?: EstadoTicket;
   prioridad?: PrioridadTicket;
   q?: string;
@@ -691,6 +700,10 @@ export async function listAssignedTickets(client: SupabaseClient, params: ListAs
   // QA-H3 — orden por prioridad en DB (prioridad_peso, migración
   // 20261018000002) antes de .range(), para que la paginación sea correcta
   query = query.order('prioridad_peso', { ascending: false }).order('creado_en', { ascending: true }).order('id', { ascending: true }).range(from, to);
+  const bounds = ticketDateBounds(params.desde, params.hasta);
+  if (bounds.start) query = query.gte('creado_en', bounds.start);
+  if (bounds.endExclusive) query = query.lt('creado_en', bounds.endExclusive);
+  if (params.categoriaId && Number.isInteger(params.categoriaId)) query = query.eq('categoria_id', params.categoriaId);
   if (params.estado && isEstadoTicket(params.estado)) query = query.eq('estado', params.estado);
   if (params.prioridad && isPrioridadTicket(params.prioridad)) query = query.eq('prioridad', params.prioridad);
   if (params.mesaId) query = query.eq('mesa_id', params.mesaId);

@@ -14,7 +14,8 @@ test('muestra el formulario de acceso', async ({ page }) => {
 
 test('envío vacío muestra validación local', async ({ page }) => {
   await page.getByLabel('Ingresar').click();
-  await expect(page.getByText('Cédula/correo y contraseña requeridos')).toBeVisible();
+  await expect(page.getByText('Escribe tu cédula o correo.')).toBeVisible();
+  await expect(page.getByText('Escribe tu contraseña.')).toBeVisible();
 });
 
 test('credenciales inválidas muestran alerta', async ({ page }) => {

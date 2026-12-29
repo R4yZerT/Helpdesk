@@ -174,8 +174,6 @@ describe('integración de filtros compartidos', () => {
       'apps/mobile/src/features/admin/AdminUsuariosScreen.tsx',
       'apps/web/src/features/admin/AdminCategoriasScreen.tsx',
       'apps/mobile/src/features/admin/AdminCategoriasScreen.tsx',
-      'apps/web/src/features/admin/AdminMesaTicketsScreen.tsx',
-      'apps/mobile/src/features/admin/AdminMesaTicketsScreen.tsx',
     ];
 
     const duplicadas = pantallas.filter((path) => {
@@ -184,5 +182,12 @@ describe('integración de filtros compartidos', () => {
     });
 
     expect(duplicadas).toEqual([]);
+  });
+
+  it('usa el filtro de tickets compartido para la dependencia admin', () => {
+    const screen = leerArchivo('shared/src/app/features/admin/AdminMesaTicketsScreen.tsx');
+    expect(screen).toContain('<TicketFilters');
+    expect(screen).toContain('<TicketRow');
+    expect(screen).not.toMatch(/searchWrap\s*:|searchIcon\s*:/);
   });
 });

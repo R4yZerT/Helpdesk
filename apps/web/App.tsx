@@ -1,5 +1,7 @@
 // Entry web — mismo stack que mobile via react-native-web
 import './src/lib/sentry';
+import TicketReview from './src/review/TicketReview';
+import UserReview from './src/review/UserReview';
 import { Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from './src/context/AuthContext';
@@ -26,6 +28,8 @@ const webThemeStorage = {
 };
 
 export default function App() {
+  if (process.env.EXPO_PUBLIC_USER_REVIEW === '1') return <UserReview />;
+  if (process.env.EXPO_PUBLIC_TICKET_REVIEW === '1') return <TicketReview />;
   if (supabaseConfigError) {
     return (
       <SafeAreaProvider>

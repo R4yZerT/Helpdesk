@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   Card, FilterDropdown, listTecnicosPorMesa, reassignTicket, theme, transitionTicket,
   type EstadoTicket, type Mesa, type TecnicoDeMesa, type Ticket,
 } from '../../../../index.js';
 import { useAppServices } from '../../../services.js';
+import { DetailButton } from '../../tickets/components/TicketDetailParts';
 
 const actionLabels: Record<EstadoTicket, string> = {
   abierto: 'Abrir ticket',
@@ -100,18 +101,10 @@ export function TicketTechActions({ ticket, nextStates, canReassign, mesas, onUp
     <Card style={s.card}>
       <Text accessibilityRole="header" style={s.heading}>Acciones</Text>
       <View style={s.controls}>
-        {nextStates.length > 0 ? (
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: panel === 'estado' }}
-            onPress={() => open('estado')} disabled={saving} style={[s.button, s.primary]}>
-            <Text style={s.primaryText}>Cambiar estado</Text>
-          </Pressable>
-        ) : null}
-        {canReassign ? (
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: panel === 'destino' }}
-            onPress={() => open('destino')} disabled={saving} style={[s.button, s.secondary]}>
-            <Text style={s.secondaryText}>Reasignar</Text>
-          </Pressable>
-        ) : null}
+        {nextStates.length > 0 ? <DetailButton label="Cambiar estado" variant="primary"
+          expanded={panel === 'estado'} disabled={saving} onPress={() => open('estado')} /> : null}
+        {canReassign ? <DetailButton label="Reasignar ticket" expanded={panel === 'destino'}
+          disabled={saving} onPress={() => open('destino')} /> : null}
       </View>
       {panel === 'estado' && nextStates.length > 0 ? (
         <View style={s.form}>
@@ -143,10 +136,8 @@ export function TicketTechActions({ ticket, nextStates, canReassign, mesas, onUp
       {(panel === 'estado' && nextStates.length > 0) || (panel === 'destino' && canReassign) ? (
         <>
           {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
-          <Pressable accessibilityRole="button" onPress={save} disabled={saving || !canSave}
-            style={[s.button, s.primary, (saving || !canSave) && s.disabled]}>
-            <Text style={s.primaryText}>{saving ? 'Guardando…' : panel === 'estado' ? 'Guardar cambio' : 'Confirmar reasignación'}</Text>
-          </Pressable>
+          <DetailButton label={saving ? 'Guardando…' : panel === 'estado' ? 'Guardar cambio' : 'Confirmar reasignación'}
+            variant="primary" disabled={saving || !canSave} onPress={save} />
         </>
       ) : null}
     </Card>
@@ -155,8 +146,8 @@ export function TicketTechActions({ ticket, nextStates, canReassign, mesas, onUp
 
 const s = StyleSheet.create({
   card: { gap: 12, padding: 16 },
-  heading: { fontSize: 15, fontWeight: '700', color: theme.colors.text },
-  controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  heading: { fontSize: 18, fontWeight: '700', color: theme.colors.text },
+  controls: { gap: 8 },
   button: { minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 10, borderRadius: 8, borderWidth: 1 },
   primary: { backgroundColor: theme.colors.primaryDark, borderColor: theme.colors.primaryDark },
   primaryText: { color: '#fff', fontSize: 13, fontWeight: '700' },

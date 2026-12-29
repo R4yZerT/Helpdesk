@@ -1,20 +1,8 @@
 import { useTicketDetail } from '../../logic/useTicketDetail.js';
 // RF-09/10/11/13/14/15 — Detalle compartido de una solicitud
-import { ActivityIndicator,Pressable,ScrollView,StyleSheet,Text,useWindowDimensions,View } from 'react-native';
-import {
-Card,
-ESTADOS,
-formatFechaHora,
-formatPrioridad,
-formatSlaRestante,
-getSlaEstado,
-getSlaMinutosRestantes,
-getSlaVencimiento,
-nextEstadosParaRol,
-slaEstadoLabel,
-theme,
-TicketSatisfactionCard,
-} from '../../../index.js';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Card, ESTADOS, nextEstadosParaRol, theme, TicketSatisfactionCard } from '../../../index.js';
+import { DetailButton, TicketDescription, TicketDetailLayout, TicketSummary } from './components/TicketDetailParts';
 import { FsmActions } from './components/FsmActions';
 import { TicketHeader } from './components/TicketHeader';
 import { TicketTabs } from './components/TicketTabs';
@@ -62,71 +50,39 @@ export function TicketDetailScreen({ route, navigation }: Props) {
   const isJefeAdmin = profile && ['jefe','administrador'].includes(profile.rol);
   const canReassign = !!isJefeAdmin || (!!isTecnicoLike && ticket.tecnicoAsignadoId === profile?.id);
   const nextEstados = nextEstadosParaRol(profile?.rol, ticket.estado, ESTADOS, profile?.id === ticket.usuarioId);
-  const slaVence = ticket.slaVenceEn ?? getSlaVencimiento(ticket.creadoEn, ticket.prioridad).toISOString();
-  const slaEstado = getSlaEstado({
-    creadoEn: ticket.creadoEn, prioridad: ticket.prioridad, estado: ticket.estado,
-    venceEn: slaVence, fechaResolucion: ticket.fechaResolucion,
-  });
-  const slaRestante = getSlaMinutosRestantes(slaVence);
-  let slaText = `Vence el ${formatFechaHora(slaVence)}`;
-  if (slaEstado === 'cumplido' || slaEstado === 'vencido_tarde') {
-    slaText = ticket.fechaResolucion ? slaEstadoLabel(slaEstado) : 'Plazo finalizado';
-  } else if (slaEstado === 'por_vencer' || slaEstado === 'vencido') {
-    slaText = slaEstado === 'por_vencer' && slaRestante === 0 ? 'Vence en menos de 1 min' : formatSlaRestante(slaRestante);
-  }
-
   const mesaNombre = ticket.mesaId == null ? 'Sin asignar' : (mesas[ticket.mesaId] ?? 'Sin nombre disponible');
-  const categoriaNombre = categorias[ticket.categoriaId];
   const isRequesterActions = isSolicitante || (isOwner && ticket.estado === 'cerrado');
-  const canShowActions = !isRequesterActions || nextEstados.length > 0;
-  const summary = (
-    <View style={s.summaryColumn} testID="ticket-detail-summary">
-      <Card style={s.summary}>
-        <Text accessibilityRole="header" style={s.heading}>Detalles</Text>
-        <Text style={s.detailText} testID="ticket-detail-dependency">
-          <Text style={s.detailLabel}>Dependencia</Text>{` · ${mesaNombre}`}
-        </Text>
-        {categoriaNombre ? (
-          <Text style={s.detailText}><Text style={s.detailLabel}>Categoría</Text>{` · ${categoriaNombre}`}</Text>
-        ) : null}
-        <Text style={s.detailText}><Text style={s.detailLabel}>Prioridad</Text>{` · ${formatPrioridad(ticket.prioridad)}`}</Text>
-        <Text style={s.detailText}>
-          <Text style={s.detailLabel}>Técnico</Text>{` · ${ticket.tecnicoAsignadoId ? (tecnicoNombres[ticket.tecnicoAsignadoId] ?? 'Asignado') : 'Sin asignar'}`}
-        </Text>
-        <Text style={[s.detailText, slaEstado === 'vencido' && s.overdue]} testID="ticket-detail-sla">
-          <Text style={s.detailLabel}>Plazo</Text>{` · ${slaText}`}
-        </Text>
-      </Card>
-      {canShowActions ? (
+  const actions = (
+    <View style={s.summaryColumn}>
+      {(canCancel || (isRequesterActions && nextEstados.length > 0)) ? (
         <Card style={s.summary}>
-          <FsmActions
-            detail={detail}
-            tecnicoNombres={tecnicoNombres}
-            profileRol={profile?.rol}
-            canReassign={canReassign}
-            showTrans={showTrans}
-            showReassign={showReassign}
-            solucion={solucion}
-            reassignTecnico={reassignTecnico}
-            reassignMesa={reassignMesa}
-            transLoading={transLoading}
-            transError={transError}
-            reassignError={reassignError}
-            isSolicitante={isRequesterActions}
-            nextEstados={nextEstados}
-            onTransition={onTransition}
-            onReassign={onReassign}
-            onSetShowTrans={setShowTrans}
-            onSetShowReassign={setShowReassign}
-            onSolucion={setSolucion}
-            onReassignTecnico={setReassignTecnico}
-            onReassignMesa={setReassignMesa}
-          />
+          <Text accessibilityRole="header" style={s.heading}>Acciones de la solicitud</Text>
+          {isRequesterActions && nextEstados.map((estado, index) => (
+            <DetailButton key={estado} variant={index === 0 ? 'primary' : 'secondary'}
+              label={estado === 'cerrado' ? 'Confirmar cierre' : ticket.estado === 'cerrado' ? 'Reabrir ticket' : 'Devolver al técnico'}
+              disabled={!!transLoading} onPress={() => onTransition(estado)} />
+          ))}
+          {transError ? <Text accessibilityRole="alert" style={s.error}>{transError}</Text> : null}
+          {canEdit ? <DetailButton label="Editar solicitud" variant="primary" onPress={startEdit} /> : null}
+          {canCancel ? <DetailButton label="Cancelar solicitud" variant="danger" onPress={onCancelTicket} /> : null}
+        </Card>
+      ) : null}
+      {!isRequesterActions ? (
+        <Card style={s.summary}>
+          <FsmActions detail={detail} tecnicoNombres={tecnicoNombres} profileRol={profile?.rol}
+            canReassign={canReassign} showTrans={showTrans} showReassign={showReassign} solucion={solucion}
+            reassignTecnico={reassignTecnico} reassignMesa={reassignMesa} transLoading={transLoading}
+            transError={transError} reassignError={reassignError} isSolicitante={false} nextEstados={nextEstados}
+            onTransition={onTransition} onReassign={onReassign} onSetShowTrans={setShowTrans}
+            onSetShowReassign={setShowReassign} onSolucion={setSolucion}
+            onReassignTecnico={setReassignTecnico} onReassignMesa={setReassignMesa} />
         </Card>
       ) : null}
       {isOwner && ticket.estado === 'cerrado' ? <TicketSatisfactionCard client={supabase} ticketId={ticket.id} /> : null}
     </View>
   );
+  const summary = <TicketSummary compact={!isWide} ticket={ticket} mesa={mesaNombre} categoria={categorias[ticket.categoriaId]}
+    tecnico={ticket.tecnicoAsignadoId ? (tecnicoNombres[ticket.tecnicoAsignadoId] ?? 'Asignado') : 'Sin asignar'} />;
 
   return (
     <ScrollView contentContainerStyle={[s.container, isWide && s.containerWide]} keyboardShouldPersistTaps="handled" style={{ backgroundColor: theme.colors.bg }}>
@@ -144,55 +100,12 @@ export function TicketDetailScreen({ route, navigation }: Props) {
         onEditDesc={setEditDesc}
       />
 
-      <View style={[s.layout, isWide && s.layoutWide]} testID="ticket-detail-layout">
-        <View style={[s.conversation, isWide && s.conversationWide]}>
-          {!editing ? (
-            <Card style={s.summary}>
-              <Text accessibilityRole="header" style={s.heading}>Descripción</Text>
-              <Text style={s.description}>{ticket.descripcion}</Text>
-              {ticket.solucionAplicada ? (
-                <View style={s.solution}>
-                  <Text accessibilityRole="header" style={s.heading}>Solución</Text>
-                  <Text style={s.description}>{ticket.solucionAplicada}</Text>
-                </View>
-              ) : null}
-              {canCancel ? (
-                <View style={s.actions}>
-                  {canEdit ? (
-                    <Pressable onPress={startEdit} accessibilityRole="button" style={s.action}>
-                      <Text style={s.editAction}>Editar</Text>
-                    </Pressable>
-                  ) : null}
-                  <Pressable onPress={onCancelTicket} accessibilityRole="button" style={s.action}>
-                    <Text style={s.cancelAction}>Cancelar solicitud</Text>
-                  </Pressable>
-                </View>
-              ) : null}
-            </Card>
-          ) : null}
-          {!isWide ? summary : null}
-          <TicketTabs
-            detail={detail}
-            activeTab={activeTab}
-            tecnicoNombres={tecnicoNombres}
-            mesas={mesas}
-            categorias={categorias}
-            profileId={profile?.id}
-            canComment={canComment}
-            canInternal={canInternal}
-            interno={interno}
-            mensaje={mensaje}
-            sending={sending}
-            sendError={sendError}
-            onTabChange={setActiveTab}
-            onMensajeChange={setMensaje}
-            onInternoChange={setInterno}
-            onSend={onSend}
-          />
-        </View>
-
-        {isWide ? <View style={s.sidebar}>{summary}</View> : null}
-      </View>
+      <TicketDetailLayout wide={isWide} summary={summary} actions={actions}
+        description={!editing ? <TicketDescription description={ticket.descripcion} solution={ticket.solucionAplicada} /> : null}
+        conversation={<TicketTabs detail={detail} activeTab={activeTab} tecnicoNombres={tecnicoNombres}
+          mesas={mesas} categorias={categorias} profileId={profile?.id} canComment={canComment}
+          canInternal={canInternal} interno={interno} mensaje={mensaje} sending={sending} sendError={sendError}
+          onTabChange={setActiveTab} onMensajeChange={setMensaje} onInternoChange={setInterno} onSend={onSend} />} />
       {fb.modal}
     </ScrollView>
   );

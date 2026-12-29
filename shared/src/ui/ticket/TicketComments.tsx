@@ -5,7 +5,7 @@ import { Badge } from '../components.js';
 import { theme } from '../theme.js';
 import type { TicketComentario } from '../../tickets.js';
 
-export function TicketCommentList({ comentarios }: { comentarios: TicketComentario[] }) {
+export function TicketCommentList({ comentarios, nombres = {}, currentUserId }: { comentarios: TicketComentario[]; nombres?: Record<string, string>; currentUserId?: string }) {
   if (comentarios.length === 0) {
     return <Text style={s.muted}>Sin comentarios — inicia el hilo con tu avance.</Text>;
   }
@@ -14,7 +14,7 @@ export function TicketCommentList({ comentarios }: { comentarios: TicketComentar
       {comentarios.map((c) => (
         <View key={c.id} style={[s.comment, c.interno && s.commentInternal]}>
           <View style={s.rowHeader}>
-            <Text style={s.rowTitle}>{c.usuarioId.slice(0, 8)}…</Text>
+            <Text style={s.rowTitle}>{c.usuarioId === currentUserId ? 'Tú' : nombres[c.usuarioId] ?? `Usuario ${c.usuarioId.slice(0, 8)}…`}</Text>
             {c.interno ? <Badge label="interno · confidencial" tone="accent" /> : <Badge label="público" tone="muted" />}
             <Text style={s.mutedSmall}>{new Date(c.creadoEn).toLocaleDateString('es-ES')}</Text>
           </View>
@@ -48,7 +48,7 @@ export function TicketCommentComposer({
   error,
   onSend,
   canComment,
-  label = 'Agregar avance',
+  label = 'Escribir comentario',
 }: ComposerProps) {
   if (!canComment) return <Text style={s.muted}>No tienes permiso para comentar en este ticket</Text>;
   const charCount = mensaje.length;
@@ -84,12 +84,12 @@ export function TicketCommentComposer({
       <Pressable
         onPress={onSend}
         disabled={sending || !mensaje.trim()}
-        style={[s.sendBtn, (sending || !mensaje.trim()) && { opacity: 0.45 }]}
+        style={[s.sendBtn, (sending || !mensaje.trim()) && s.disabled]}
         accessibilityRole="button"
         accessibilityLabel="Enviar comentario"
         accessibilityState={{ disabled: sending || !mensaje.trim() }}
       >
-        {sending ? <ActivityIndicator color="#fff" /> : <Text style={s.sendText}>Enviar avance</Text>}
+        {sending ? <ActivityIndicator color="#fff" /> : <Text style={[s.sendText, !mensaje.trim() && { color: '#475569' }]}>Enviar comentario</Text>}
       </Pressable>
     </View>
   );
@@ -103,16 +103,16 @@ const s = StyleSheet.create({
   rowTitle: { fontSize: 12, fontWeight: '700', color: theme.colors.text },
   comment: { gap: 6, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: theme.colors.border, borderStyle: 'dashed' },
   commentInternal: { backgroundColor: '#FFF7ED', borderWidth: 1, borderColor: '#FED7AA', borderRadius: 12, padding: 10, borderStyle: 'solid' },
-  section: { fontSize: 11, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase', color: theme.colors.text, marginBottom: 2 },
+  section: { fontSize: 16, fontWeight: '700', color: theme.colors.text, marginBottom: 2 },
   input: {
     borderWidth: 1,
     borderColor: theme.colors.border,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 12,
-    fontSize: 13,
+    fontSize: 15,
     color: theme.colors.text,
-    minHeight: 44,
+    minHeight: 84,
     textAlignVertical: 'top',
     backgroundColor: theme.colors.surfaceAlt,
   },
@@ -131,6 +131,7 @@ const s = StyleSheet.create({
   switchLabel: { fontSize: 12, color: theme.colors.primary, fontWeight: '600' },
   errorBox: { backgroundColor: '#FDF1F0', borderWidth: 1, borderColor: '#F4C7C3', borderRadius: 12, padding: 10 },
   error: { color: theme.colors.danger, fontSize: 12, fontWeight: '600' },
-  sendBtn: { backgroundColor: theme.colors.primary, paddingVertical: 13, borderRadius: 12, alignItems: 'center' },
+  sendBtn: { backgroundColor: '#0A5CB8', minHeight: 46, justifyContent: 'center', paddingVertical: 13, borderRadius: 12, alignItems: 'center' },
+  disabled: { backgroundColor: '#E2E8F0', borderWidth: 1, borderColor: '#94A3B8' },
   sendText: { color: '#fff', fontWeight: '800', fontSize: 13, letterSpacing: 0.2 },
 });
