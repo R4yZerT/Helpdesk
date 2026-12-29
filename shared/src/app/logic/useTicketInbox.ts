@@ -10,13 +10,15 @@ const emptyResult: ListMyTicketsResult = { data: [], total: 0, hasMore: false, p
 
 export function useTicketInbox(
   name: string,
-  list: (client: SupabaseClient, options: ListAssignedParams) => Promise<ListMyTicketsResult>,
+  list: (client: SupabaseClient, options: ListAssignedParams & { categoriaId?: number }) => Promise<ListMyTicketsResult>,
 ) {
   const { supabase, reportError } = useAppServices();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [estado, setEstado] = useState<EstadoTicket | ''>('');
   const [prioridad, setPrioridad] = useState<PrioridadTicket | ''>('');
+  const [mesaId, setMesaId] = useState<number | ''>('');
+  const [categoriaId, setCategoriaId] = useState<number | ''>('');
   const [result, setResult] = useState(emptyResult);
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -42,6 +44,8 @@ export function useTicketInbox(
       const response = await list(supabase, {
         estado: estado || undefined,
         prioridad: prioridad || undefined,
+        mesaId: mesaId || undefined,
+        categoriaId: categoriaId || undefined,
         q: query || undefined,
         page: nextPage,
         pageSize: PAGE_SIZE,
@@ -66,7 +70,7 @@ export function useTicketInbox(
         setRefreshing(false);
       }
     }
-  }, [supabase, list, name, estado, prioridad, query, reportError]);
+  }, [supabase, list, name, estado, prioridad, mesaId, categoriaId, query, reportError]);
 
   const reload = useRef(fetchPage);
   useFocusEffect(useCallback(() => {
@@ -95,6 +99,8 @@ export function useTicketInbox(
   const clearFilters = () => {
     setEstado('');
     setPrioridad('');
+    setMesaId('');
+    setCategoriaId('');
   };
   const onRefresh = useCallback(() => { void reload.current(0, true); }, []);
   const onEndReached = () => {
@@ -105,7 +111,8 @@ export function useTicketInbox(
     tickets: loading ? [] : result.data,
     total: loading || (failed && result.data.length === 0) ? null : result.total,
     q, setQ, estado, setEstado, prioridad, setPrioridad, clearSearch, clearFilters,
-    hasCriteria: !!(query || estado || prioridad),
+    mesaId, setMesaId, categoriaId, setCategoriaId,
+    hasCriteria: !!(query || estado || prioridad || mesaId || categoriaId),
     loading, loadingMore, refreshing, failed, hasMore: result.hasMore, onRefresh, onEndReached,
   };
 }

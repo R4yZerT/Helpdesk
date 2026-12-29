@@ -35,10 +35,8 @@ export function TicketListHeader({ technician = false }: { technician?: boolean 
       <Text style={[s.heading, s.subject]}>Ticket</Text>
       <Text style={[s.heading, s.dependency]}>Dependencia</Text>
       <Text style={[s.heading, s.state]}>Estado</Text>
-      {technician ? <>
-        <Text style={[s.heading, s.priority]}>Prioridad</Text>
-        <Text style={[s.heading, s.deadline]}>Plazo</Text>
-      </> : null}
+      <Text style={[s.heading, s.priority]}>Prioridad</Text>
+      {technician ? <Text style={[s.heading, s.deadline]}>Plazo</Text> : null}
     </View>
   );
 }
@@ -91,13 +89,14 @@ export function TicketRow({ ticket, dependency, isWide, technician = false, sele
       {isWide ? <Text style={[s.meta, s.dependency]} numberOfLines={2}>{dependency}</Text> : null}
       {isWide ? statusBadge : null}
       {isWide ? (
-        technician ? <>
-          <Text style={[s.meta, s.priority]}>{priority}</Text>
-          <Text style={[deadlineStyle, s.deadline]} testID="ticket-inbox-deadline">{deadlineText ?? '—'}</Text>
-        </> : null
+        <>
+          <Text style={[s.priorityText, s.priority, (ticket.prioridad === 'alta' || ticket.prioridad === 'critica') && s.urgent]}>{priority}</Text>
+          {technician ? <Text style={[deadlineStyle, s.deadline]} testID="ticket-inbox-deadline">{deadlineText ?? '—'}</Text> : null}
+        </>
       ) : (
         <View style={s.context}>
-          <Text style={s.meta}>{technician ? `${dependency} · ${priority}` : dependency}</Text>
+          <Text style={s.meta}>{dependency}</Text>
+          <Text style={[s.priorityText, (ticket.prioridad === 'alta' || ticket.prioridad === 'critica') && s.urgent]}>Prioridad: {priority}</Text>
           {deadlineText ? <Text style={deadlineStyle} testID="ticket-inbox-deadline">{deadlineText}</Text> : null}
         </View>
       )}
@@ -128,6 +127,8 @@ const s = StyleSheet.create({
   compactStatus: { alignSelf: 'center' },
   context: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 4 },
   meta: { fontSize: 12, color: theme.colors.textSoft, lineHeight: 17 },
+  priorityText: { fontSize: 12, fontWeight: '700', color: theme.colors.textSoft },
+  urgent: { color: '#92400E' },
   warning: { fontSize: 12, color: theme.colors.accentStrong, fontWeight: '700' },
   overdue: { fontSize: 12, color: theme.colors.danger, fontWeight: '700' },
   more: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },

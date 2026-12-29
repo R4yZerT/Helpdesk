@@ -10,7 +10,7 @@ const tech = 'demo-tecnico';
 const now = Date.now();
 const iso = (offset: number) => new Date(now + offset * 60000).toISOString();
 
-function createFixture(role: 'usuario' | 'tecnico') {
+export function createFixture(role: 'usuario' | 'tecnico', inbox = false) {
   const actor = role === 'usuario' ? requester : tech;
   const requested = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('estado');
   const state = requested && ['abierto', 'solucionado', 'cerrado'].includes(requested) ? requested : 'en_proceso';
@@ -27,6 +27,22 @@ function createFixture(role: 'usuario' | 'tecnico') {
     ticket_comentarios: [{ id: 1, ticket_id: id, usuario_id: tech, comentario: 'Estamos revisando la conectividad del segmento de red. Compartiremos una actualización cuando tengamos el diagnóstico.', interno: false, creado_en: iso(-30) }],
     ticket_adjuntos: [{ id: 1, ticket_id: id, nombre_original: 'diagnostico-red.pdf', mime: 'application/pdf', tamano_bytes: 245760, storage_path: 'demo/diagnostico-red.pdf', creado_en: iso(-40) }],
   };
+  if (inbox) {
+    tables.profiles = [{ id: requester, full_name: 'María Torres', email: 'maria@example.com',
+      cedula: '100200300', telefono: '300 123 4567', rol: 'usuario', mesa_id: 1, activo: true }];
+    tables.mesas.push({ id: 2, nombre: 'Servicios generales', activa: true });
+    tables.ticket_categories.push({ id: 2, dominio: 'Servicios', subcategoria: 'Acceso a oficinas', orden: 2, activa: true });
+    const samples = [
+      ['Solicitud de acceso a la oficina', 'abierto', 'media', 2, 2],
+      ['Actualización de equipo de trabajo', 'solucionado', 'baja', 1, 1],
+      ['Conexión de impresora compartida', 'en_proceso', 'alta', 1, 1],
+      ['Revisión de iluminación del puesto', 'cerrado', 'media', 2, 2],
+    ];
+    samples.forEach(([asunto, estado, prioridad, mesa, categoria], index) => {
+      tables.tickets.push({ ...tables.tickets[0], id: 'demo-' + index, numero: 1043 + index,
+        asunto, estado, prioridad, mesa_id: mesa, categoria_id: categoria, creado_en: iso(-180 - index * 120) });
+    });
+  }
   class Query {
     filters: [string, unknown][] = [];
     payload: any;
@@ -36,6 +52,10 @@ function createFixture(role: 'usuario' | 'tecnico') {
     eq(key: string, value: unknown) { this.filters.push([key, value]); return this; }
     in(key: string, values: unknown[]) { this.filters.push([key, values]); return this; }
     order() { return this; }
+    range() { return this; }
+    textSearch(_key: string, value: string) { this.filters.push(['search', value]); return this; }
+    ilike(_key: string, value: string) { this.filters.push(['search', value.replace(/%/g, '')]); return this; }
+    or() { return this; }
     insert(value: any) { this.mode = 'insert'; this.payload = value; return this; }
     update(value: any) { this.mode = 'update'; this.payload = value; return this; }
     single() { return this.run(true); }
@@ -49,7 +69,9 @@ function createFixture(role: 'usuario' | 'tecnico') {
         tables[this.table] = rows;
         return { data: row, error: null };
       }
-      const matches = rows.filter(row => this.filters.every(([k, v]) => Array.isArray(v) ? v.includes(row[k]) : row[k] === v));
+      const matches = rows.filter(row => this.filters.every(([k, v]) => k === 'search'
+        ? String(row.asunto ?? '').toLowerCase().includes(String(v).toLowerCase())
+        : Array.isArray(v) ? v.includes(row[k]) : row[k] === v));
       if (this.mode === 'update') matches.forEach(row => {
         const previous = row.estado;
         Object.assign(row, this.payload);
@@ -58,7 +80,7 @@ function createFixture(role: 'usuario' | 'tecnico') {
           estado_anterior: previous, estado_nuevo: row.estado, usuario_id: actor, creado_en: new Date().toISOString(),
         });
       });
-      return { data: single ? matches[0] ?? null : matches, error: null };
+      return { data: single ? matches[0] ?? null : matches, error: null, count: matches.length };
     }
   }
   const channel = { on() { return this; }, subscribe() { return this; } };
@@ -72,7 +94,7 @@ function createFixture(role: 'usuario' | 'tecnico') {
       if (name === 'list_active_technicians_by_mesa') return { data: [{ id: 'demo-otro', full_name: 'Daniel Cruz' }], error: null };
       return { data: [{ id: tech, full_name: 'Alex Rivera' }, { id: requester, full_name: 'María Torres' }], error: null };
     },
-    auth: { getUser: async () => ({ data: { user: { id: actor } } }) },
+    auth: { getUser: async () => ({ data: { user: { id: actor } } }), updateUser: async () => ({ error: null }) },
     channel: () => channel, removeChannel: async () => {},
     storage: { from: () => ({
       createSignedUrl: async () => ({ data: { signedUrl: '/review-attachment.pdf' } }),
@@ -80,7 +102,7 @@ function createFixture(role: 'usuario' | 'tecnico') {
     }) },
   };
   return {
-    supabase: client, profile: { id: actor, rol: role, full_name: role === 'usuario' ? 'María Torres' : 'Alex Rivera' },
+    supabase: client, fixtureProfile: tables.profiles?.[0], profile: { id: actor, rol: role, full_name: role === 'usuario' ? 'María Torres' : 'Alex Rivera' },
     reportError: () => {}, createRequestId: () => 'demo',
   } as any;
 }

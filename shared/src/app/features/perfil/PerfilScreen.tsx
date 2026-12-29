@@ -57,7 +57,8 @@ export function PerfilScreen() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ paddingVertical: 24 }}>
-      <View style={s.header}><Text style={s.title}>Mi perfil</Text></View>
+      <View style={s.header}><Text accessibilityRole="header" style={s.title}>Mi perfil</Text>
+        <Text style={s.sub}>Consulta y administra la información de tu cuenta.</Text></View>
       <PerfilCard nombre={profile.full_name ?? profile.email ?? '—'} email={profile.email} cedula={profile.cedula} rol={profile.rol} mesaNombre={mesaNombre} telefono={profile.telefono} avatarUrl={profile.avatar_url} onSave={onSave} onAvatarPick={onAvatarPick} variant={Platform.OS === 'web' ? 'web' : 'mobile'} />
       <FeedbackModal visible={!!pendingFile} variant="confirm" title="Confirmar foto de perfil" message={pendingFile ? `¿Usar "${pendingFile.name}" (${pendingFile.sizeMb} MB) como tu foto?` : undefined} confirmText="Subir foto" cancelText="Cancelar" loading={uploading} onConfirm={doAvatarUpload} onClose={() => setPendingFile(null)} onCancel={() => setPendingFile(null)} />
       {feedback ? <FeedbackModal visible={feedback.visible} variant={feedback.variant as never} title={feedback.title} message={feedback.message} onClose={() => setFeedback(null)} onConfirm={() => setFeedback(null)} /> : null}
@@ -66,7 +67,7 @@ export function PerfilScreen() {
 }
 const s = StyleSheet.create({
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.bg },
-  header: { maxWidth: 680, alignSelf: 'center', width: '100%' as any, paddingHorizontal: 16, marginBottom: 4, gap: 4 },
-  title: { fontSize: 22, fontWeight: '800', color: theme.colors.text },
-  sub: { fontSize: 12, color: theme.colors.muted },
+  header: { maxWidth: 1000, alignSelf: 'center', width: '100%' as any, paddingHorizontal: 16, marginBottom: 4, gap: 4 },
+  title: { fontSize: 26, fontWeight: '800', color: theme.colors.text },
+  sub: { fontSize: 14, color: theme.colors.textSoft },
 });
