@@ -2,7 +2,8 @@ import { useAppServices } from '../../services.js';
 // RF-12 — Bandeja técnico asignados orden prioridad/antigüedad + Realtime
 import { useCallback,useEffect,useState } from 'react';
 import { ActivityIndicator,FlatList,Pressable,RefreshControl,StyleSheet,Text,View,useWindowDimensions } from 'react-native';
-import { BulkPanel,ejecutarBulk,fetchMesas,listAssignedTickets,ScreenHeader,theme,type BulkAccion,type BulkResultado } from '../../../index.js';
+import { BulkPanel,ejecutarBulk,fetchCategorias,fetchMesas,listAssignedTickets,theme,type BulkAccion,type BulkResultado } from '../../../index.js';
+import { TicketInboxHeader, TicketListActions } from '../tickets/components/TicketInboxHeader';
 import { TicketFilters } from '../tickets/components/TicketFilters';
 import { TicketListFooter, TicketListHeader, TicketRow } from '../tickets/components/TicketRow';
 
@@ -19,6 +20,8 @@ export function BandejaTecnicoScreen({ navigation }: Props) {
   const isWide = width >= 1024;
   const inbox = useTicketInbox('bandeja-tecnico', listAssignedTickets);
 
+  const [categorias, setCategorias] = useState<import('../../../index.js').TicketCategoria[]>([]);
+  useEffect(() => { void fetchCategorias(supabase).then(setCategorias).catch(() => {}); }, [supabase]);
   const [mesas, setMesas] = useState<{ id: number; nombre: string }[]>([]);
   useEffect(() => { void fetchMesas(supabase).then(setMesas).catch(() => {}); }, [supabase]);
   const mesaName = useCallback((id: number | null) => mesas.find((m) => m.id === id)?.nombre ?? (id ? `Mesa ${id}` : '—'), [mesas]);
@@ -54,13 +57,18 @@ export function BandejaTecnicoScreen({ navigation }: Props) {
 
   return (
     <View style={s.wrap} testID="technician-inbox">
-      <ScreenHeader title="Bandeja asignada" actions={(
-        <Pressable onPress={() => { setModoBulk(v => !v); setSeleccion([]); setResultadoBulk(null); }}
-          accessibilityRole="button" accessibilityLabel={modoBulk ? 'Cancelar selección' : 'Selección en lote'} style={s.action}>
-          <Text style={s.link}>{modoBulk ? 'Cancelar selección' : 'Selección en lote'}</Text>
-        </Pressable>
-      )} />
-      <TicketFilters {...inbox} isWide={isWide} />
+      <TicketInboxHeader title="Bandeja asignada" subtitle="Consulta y gestiona los tickets asignados a tu cuenta." />
+      <TicketFilters {...inbox} isWide={isWide} categorias={categorias}
+        listActions={<TicketListActions selectionMode={modoBulk}
+          hasVisible={inbox.tickets.length > 0} allVisibleSelected={inbox.tickets.length > 0 && inbox.tickets.every(t => seleccion.includes(t.id))}
+          onSelectVisible={() => setSeleccion(previous => {
+            const visible = inbox.tickets.map(t => t.id);
+            return visible.every(id => previous.includes(id))
+              ? previous.filter(id => !visible.includes(id))
+              : [...new Set([...previous, ...visible])];
+          })} onToggleSelection={() => {
+          setModoBulk(v => !v); setSeleccion([]); setResultadoBulk(null);
+        }} />} />
       <FlatList
         data={inbox.tickets}
         keyExtractor={ticket => ticket.id}
@@ -104,10 +112,10 @@ export function BandejaTecnicoScreen({ navigation }: Props) {
 }
 
 const s = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: theme.colors.bg },
+  wrap: { flex: 1, width: '100%', maxWidth: 1200, alignSelf: 'center', backgroundColor: theme.colors.bg },
   action: { minHeight: 44, justifyContent: 'center' },
   link: { color: theme.colors.primaryDark, fontWeight: '700', fontSize: 13 },
-  list: { paddingHorizontal: 16, paddingBottom: 24 },
+  list: { paddingHorizontal: 16, paddingBottom: 24, gap: 8 },
   empty: { alignItems: 'center', padding: 24, gap: 8 },
   muted: { color: theme.colors.textSoft, fontSize: 13 },
 });

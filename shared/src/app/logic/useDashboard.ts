@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {
 buildExportFilename,
+ticketDateBounds,
 fetchMesas,
 fetchTicketsFiltrados,
 generarAlertasIA,
@@ -72,8 +73,9 @@ export function useDashboard() {
     else if (range === '7d') { const d = new Date(); d.setDate(d.getDate() - 7); f.desde = d.toISOString(); }
     else if (range === '30d') { const d = new Date(); d.setDate(d.getDate() - 30); f.desde = d.toISOString(); }
     else if (range === 'custom') {
-      if (customDesde) f.desde = new Date(customDesde).toISOString();
-      if (customHasta) { const h = new Date(customHasta); h.setHours(23, 59, 59, 999); f.hasta = h.toISOString(); }
+      const bounds = ticketDateBounds(customDesde, customHasta);
+      if (bounds.start) f.desde = bounds.start;
+      if (bounds.endExclusive) f.hasta = new Date(new Date(bounds.endExclusive).getTime() - 1).toISOString();
     }
     return f;
   }, [range, mesaIds, categoriaId, estado, prioridad, tecnicoId, customDesde, customHasta]);

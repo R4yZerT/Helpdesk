@@ -91,7 +91,7 @@ export function AdminUsuariosScreen() {
         <View style={s.tdMesa}><Text style={s.tdText} numberOfLines={1}>{item.mesaNombre ?? '—'}</Text></View>
         <View style={s.tdEstado}><View style={[s.estadoPill, item.activo ? s.activoOn : s.activoOff]}><Text style={[s.estadoText, item.activo ? s.estadoTextOn : s.estadoTextOff]}>{item.activo ? 'Activo' : 'Inactivo'}</Text></View></View>
         <View style={s.tdActs}>
-          <Pressable onPress={() => openEdit(item)} style={s.iconBtn} accessibilityRole="button" accessibilityLabel={`Editar ${item.fullName}`}><Text style={s.iconBtnText}>✎</Text></Pressable>
+          <Pressable onPress={() => openEdit(item)} style={s.iconBtn} accessibilityRole="button" accessibilityLabel={`Editar ${item.fullName}`}><Text style={s.iconBtnText}>Editar</Text></Pressable>
           <Pressable onPress={() => toggleActivo(item)} style={[s.iconBtn, item.activo ? s.iconBtnOff : s.iconBtnOn]} accessibilityRole="button" accessibilityLabel={item.activo ? 'Desactivar' : 'Activar'}><Text style={[s.iconBtnText, item.activo ? { color: '#991B1B' } : { color: '#15803D' }]}>{item.activo ? '◯' : '●'}</Text></Pressable>
         </View>
       </View>
@@ -321,7 +321,7 @@ const s = StyleSheet.create({
   estadoText: { fontSize: 10, fontWeight: '700' },
   estadoTextOn: { color: '#15803D' },
   estadoTextOff: { color: '#991B1B' },
-  iconBtn: { width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { minWidth: 40, paddingHorizontal: 4, height: 28, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   iconBtnOn: { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' },
   iconBtnOff: { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
   iconBtnText: { fontSize: 12, fontWeight: '800', color: theme.colors.text },

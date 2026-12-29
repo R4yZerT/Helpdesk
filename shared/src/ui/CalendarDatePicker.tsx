@@ -71,8 +71,9 @@ export function CalendarDatePicker({
   const min = parseIsoDate(minDate);
   const max = parseIsoDate(maxDate);
   const [open, setOpen] = React.useState(false);
+  const [mode, setMode] = React.useState<'days' | 'months' | 'years'>('days');
   const [visibleMonth, setVisibleMonth] = React.useState(() => {
-    const initial = selectedDate ?? min ?? new Date();
+    const initial = selectedDate ?? min ?? (max && new Date() > max ? max : new Date());
     return new Date(initial.getFullYear(), initial.getMonth(), 1);
   });
 
@@ -94,8 +95,9 @@ export function CalendarDatePicker({
   const nextDisabled = max ? isAfterMonth(nextMonth, max) : false;
 
   const openCalendar = () => {
-    const initial = selectedDate ?? min ?? new Date();
+    const initial = selectedDate ?? min ?? (max && new Date() > max ? max : new Date());
     setVisibleMonth(new Date(initial.getFullYear(), initial.getMonth(), 1));
+    setMode('days');
     setOpen(true);
   };
 
@@ -141,30 +143,47 @@ export function CalendarDatePicker({
           <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Cerrar calendario" />
           <View style={styles.calendarCard} accessibilityViewIsModal>
             <View style={styles.monthHeader}>
-              <Pressable
-                testID="calendar-previous-month"
-                onPress={() => setVisibleMonth(previousMonth)}
-                disabled={previousDisabled}
-                style={[styles.monthButton, previousDisabled && styles.monthButtonDisabled]}
-                accessibilityRole="button"
-                accessibilityLabel="Mes anterior"
-                accessibilityState={{ disabled: previousDisabled }}
-              >
+              <Pressable accessibilityRole="button" accessibilityLabel={mode === 'days' ? 'Mes anterior' : mode === 'months' ? 'Año anterior' : 'Años anteriores'}
+                testID="calendar-previous-month" disabled={mode === 'days' && previousDisabled}
+                onPress={() => setVisibleMonth(new Date(year + (mode === 'years' ? -12 : mode === 'months' ? -1 : 0), month + (mode === 'days' ? -1 : 0), 1))}
+                style={[styles.monthButton, mode === 'days' && previousDisabled && styles.monthButtonDisabled]}>
                 <Text style={styles.monthButtonText}>‹</Text>
               </Pressable>
-              <Text style={styles.monthTitle}>{`${MONTHS[month][0].toUpperCase()}${MONTHS[month].slice(1)} ${year}`}</Text>
-              <Pressable
-                testID="calendar-next-month"
-                onPress={() => setVisibleMonth(nextMonth)}
-                disabled={nextDisabled}
-                style={[styles.monthButton, nextDisabled && styles.monthButtonDisabled]}
-                accessibilityRole="button"
-                accessibilityLabel="Mes siguiente"
-                accessibilityState={{ disabled: nextDisabled }}
-              >
+              <View style={styles.headerChoices}>
+                {mode === 'days' ? <Pressable accessibilityRole="button" accessibilityLabel="Elegir mes" onPress={() => setMode('months')} style={styles.choice}>
+                  <Text style={styles.monthTitle}>{MONTHS[month][0].toUpperCase() + MONTHS[month].slice(1)}</Text>
+                </Pressable> : null}
+                <Pressable accessibilityRole="button" accessibilityLabel="Elegir año" onPress={() => setMode(mode === 'years' ? 'days' : 'years')} style={styles.choice}>
+                  <Text style={styles.monthTitle}>{mode === 'years' ? `${Math.floor(year / 12) * 12}–${Math.floor(year / 12) * 12 + 11}` : year}</Text>
+                </Pressable>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel={mode === 'days' ? 'Mes siguiente' : mode === 'months' ? 'Año siguiente' : 'Años siguientes'}
+                testID="calendar-next-month" disabled={mode === 'days' && nextDisabled}
+                onPress={() => setVisibleMonth(new Date(year + (mode === 'years' ? 12 : mode === 'months' ? 1 : 0), month + (mode === 'days' ? 1 : 0), 1))}
+                style={[styles.monthButton, mode === 'days' && nextDisabled && styles.monthButtonDisabled]}>
                 <Text style={styles.monthButtonText}>›</Text>
               </Pressable>
             </View>
+            {mode === 'years' ? <View style={styles.choiceGrid}>
+              {Array.from({ length: 12 }, (_, i) => Math.floor(year / 12) * 12 + i).map(y => {
+                const disabled = (!!min && y < min.getFullYear()) || (!!max && y > max.getFullYear());
+                return <Pressable key={y} accessibilityRole="button" accessibilityLabel={String(y)} disabled={disabled}
+                  onPress={() => { setVisibleMonth(new Date(y, month, 1)); setMode('months'); }}
+                  style={[styles.choiceCell, y === year && styles.daySelected, disabled && styles.dayDisabled]}>
+                  <Text style={[styles.dayText, y === year && styles.daySelectedText]}>{y}</Text>
+                </Pressable>;
+              })}
+            </View> : mode === 'months' ? <View style={styles.choiceGrid}>
+              {MONTHS.map((m, i) => {
+                const date = new Date(year, i, 1);
+                const disabled = (!!min && isBeforeMonth(date, min)) || (!!max && isAfterMonth(date, max));
+                return <Pressable key={m} accessibilityRole="button" accessibilityLabel={m} disabled={disabled}
+                  onPress={() => { setVisibleMonth(date); setMode('days'); }}
+                  style={[styles.choiceCell, i === month && styles.daySelected, disabled && styles.dayDisabled]}>
+                  <Text style={[styles.dayText, i === month && styles.daySelectedText]}>{m.slice(0, 3)}</Text>
+                </Pressable>;
+              })}
+            </View> : <>
             <View style={styles.grid}>
               {WEEKDAYS.map((weekday, index) => (
                 <View key={`weekday-${index}`} style={styles.dayCell}>
@@ -195,6 +214,7 @@ export function CalendarDatePicker({
                 );
               })}
             </View>
+            </>}
             {selectedDate ? (
               <Pressable
                 onPress={() => {
@@ -259,6 +279,10 @@ const styles = StyleSheet.create({
   monthButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: theme.radius.full, backgroundColor: theme.colors.surfaceAlt },
   monthButtonDisabled: { opacity: 0.4 },
   monthButtonText: { color: theme.colors.text, fontSize: 24, lineHeight: 28 },
+  headerChoices: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' },
+  choice: { minHeight: 40, paddingHorizontal: 6, justifyContent: 'center' },
+  choiceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 0 },
+  choiceCell: { width: '25%', minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
   monthTitle: { color: theme.colors.text, fontSize: 16, fontWeight: '700' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   dayCell: { width: '14.2857%', height: 40, alignItems: 'center', justifyContent: 'center' },

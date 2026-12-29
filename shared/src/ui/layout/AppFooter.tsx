@@ -9,8 +9,7 @@ export function AppFooter() {
   return (
     <View style={s.wrap}>
       <View style={compact ? s.innerCol : s.innerRow}>
-        <Text style={s.copy}>© 2026 Institución Universitaria de Envigado · Mesa de Ayuda HelpDesk</Text>
-        <Text style={s.sub}>Hecho para operación L2 · #0E87E2 / #FD7C06 · Inter / JetBrains Mono</Text>
+        <Text style={s.copy}>HelpDesk · Mesa de ayuda</Text>
       </View>
     </View>
   );

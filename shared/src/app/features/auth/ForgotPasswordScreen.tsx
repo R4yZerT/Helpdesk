@@ -77,9 +77,8 @@ export function ForgotPasswordScreen({ navigation }: { navigation?: { navigate: 
             <View style={s.field}>
               <Text style={s.label}>Correo corporativo *</Text>
               <View style={s.inputWrap}>
-                <Text style={s.inputIcon}>✉</Text>
                 <TextInput
-                  placeholder="correo@iue.edu.co"
+                  placeholder="correo@ejemplo.com"
                   placeholderTextColor={theme.colors.mutedSoft}
                   autoCapitalize="none"
                   keyboardType="email-address"
