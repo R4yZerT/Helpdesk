@@ -11,11 +11,11 @@ type Props = {
   categoriaId?: number | ''; setCategoriaId?: (v: number | '') => void;
   mesas?: Mesa[]; categorias?: TicketCategoria[];
   desde?: string; hasta?: string; setDesde?: (v: string) => void; setHasta?: (v: string) => void;
-  children?: ReactNode; extraFilterCount?: number;
+  children?: ReactNode; listActions?: ReactNode; extraFilterCount?: number;
 };
 
 export function TicketFilters({ isWide, q, setQ, estado, setEstado, prioridad, setPrioridad, total,
-  clearSearch, clearFilters, mesaId, setMesaId, categoriaId, setCategoriaId, mesas, categorias, desde, hasta, setDesde, setHasta, children, extraFilterCount = 0 }: Props) {
+  clearSearch, clearFilters, mesaId, setMesaId, categoriaId, setCategoriaId, mesas, categorias, desde, hasta, setDesde, setHasta, children, listActions, extraFilterCount = 0 }: Props) {
   const [open, setOpen] = useState(false);
   const count = Number(!!estado) + Number(!!prioridad) + Number(!!mesaId) + Number(!!categoriaId) + Number(!!desde || !!hasta) + extraFilterCount;
   return <View style={s.toolbar} testID="ticket-inbox-filters">
@@ -55,10 +55,13 @@ export function TicketFilters({ isWide, q, setQ, estado, setEstado, prioridad, s
       </View> : null}
     </View>
     <View style={s.meta}>
+      <View style={s.resultMeta}>
       {total != null ? <Text style={s.count} accessibilityLiveRegion="polite" testID="ticket-inbox-total">
         {total} {total === 1 ? 'ticket' : 'tickets'}{count ? ` · ${count} filtros activos` : ''}
       </Text> : null}
       {count > 0 ? <Pressable onPress={clearFilters} accessibilityRole="button" style={s.reset}><Text style={s.link}>Limpiar filtros</Text></Pressable> : null}
+      </View>
+      {listActions}
     </View>
   </View>;
 }
@@ -74,7 +77,8 @@ const s = StyleSheet.create({
   dateSection: { gap: 6, borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 10 },
   dateField: { flex: 1, minWidth: 130 },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 8, minHeight: 44 },
+  resultMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   count: { color: theme.colors.textSoft, fontSize: 13, fontWeight: '600' },
   reset: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
   link: { color: theme.colors.primaryDark, fontSize: 13, fontWeight: '700' },

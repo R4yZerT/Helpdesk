@@ -6,6 +6,7 @@ import {
 import { fetchCategorias, fetchMesas, listMyTickets, theme, type Mesa, type TicketCategoria } from '../../../index.js';
 import { useTicketInbox } from '../../logic/useTicketInbox.js';
 import { useAppServices } from '../../services.js';
+import { TicketInboxHeader } from './components/TicketInboxHeader';
 import { TicketFilters } from './components/TicketFilters';
 import { TicketListFooter, TicketListHeader, TicketRow } from './components/TicketRow';
 
@@ -29,18 +30,11 @@ export function MisSolicitudesScreen({ navigation }: Props) {
 
   return (
     <View style={s.screen} testID="requester-inbox">
-      <View style={s.pageHeader}>
-        <View style={s.titleGroup}>
-          <Text accessibilityRole="header" style={s.title}>Mis solicitudes</Text>
-          <Text style={s.subtitle}>Consulta el estado y el seguimiento de tus tickets.</Text>
-        </View>
-      <View style={s.actions}>
-        <Pressable onPress={() => navigation.navigate('CrearTicket')} style={s.primary}
+      <TicketInboxHeader title="Mis solicitudes" subtitle="Consulta el estado y el seguimiento de tus tickets."
+        action={<Pressable onPress={() => navigation.navigate('CrearTicket')} style={s.primary}
           accessibilityRole="button" accessibilityLabel="Crear nueva solicitud">
           <Text style={s.primaryText}>Nueva solicitud</Text>
-        </Pressable>
-      </View>
-      </View>
+        </Pressable>} />
       <TicketFilters {...inbox} isWide={isWide} mesas={mesas} categorias={categorias} />
       <FlatList
         data={inbox.tickets}
