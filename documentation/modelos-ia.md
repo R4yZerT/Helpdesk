@@ -94,22 +94,24 @@ Trunca a 2000 caracteres / 256 tokens, mínimo 5 caracteres, inferencia con
   `/classify {"text":"No tengo internet…"}` →
   `tic:Conectividad y redes` con confianza 0.9141.
 
-### Integración en pantallas (`shared/src/ia.ts`)
+### Integración en pantallas
+
+La predicción se implementa en `shared/src/ia.ts`. El flujo de creación y el debounce viven en `shared/src/app/logic/useCreateTicket.ts`; la vista está en `shared/src/app/features/tickets/CreateTicketScreen.tsx`.
 
 `predecirCategoria(texto, {categorias, mesas})`:
 
 1. **Intenta BETO** (timeout 4s). Si responde, resuelve la etiqueta contra el
    **catálogo vivo de BD por nombre** (dominio + subcategoría normalizados,
    sin tildes) y la mesa por **nombre de mesa** (`resolverMesaId`) — nunca por
-   IDs fijos, para sobrevivir a seeds y migraciones. Fuente: `'beto'`.
+   los IDs del catálogo disponible. El resolvedor conserva un mapeo heredado de respaldo. Fuente: `'beto'`.
 2. **Fallback a reglas locales** (`classifyLocal`): 13 reglas por keywords con
    puntaje (keyword larga = 2 pts, corta = 1), confianza
    `min(0.55 + score*0.12, 0.92)`. Si ninguna regla matchea, **no se fuerza
    categoría** (retorna `null`). Fuente: `'reglas'`.
 
 La prioridad sale del mapa por subcategoría (`getPrioridadPorSubcategoria`).
-Las pantallas (`CreateTicketScreen` web/móvil) disparan con debounce de 800ms,
-muestran la fuente ("modelo BETO" vs "reglas locales") y el % de confianza.
+El hook compartido dispara con debounce de 800 ms. La vista
+muestra la fuente ("modelo BETO" vs "reglas locales") y el % de confianza.
 
 No hay Edge Function de clasificación: la llamada va del cliente a BETO
 (`EXPO_PUBLIC_BETO_URL`) y, si el servicio no responde, cae a las reglas.

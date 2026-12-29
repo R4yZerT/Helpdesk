@@ -1,5 +1,7 @@
 # Auditoría Técnica Integral — Mesa de Ayuda HelpDesk
 
+> Registro histórico de revisiones. La estructura actual de vistas, lógica y datos se describe en [Arquitectura](arquitectura.md). Los resultados y cifras siguientes corresponden a las fechas indicadas.
+
 > **Fecha:** 2026-09-21
 > **Metodología:** Tree of Thoughts (4 ramas paralelas)
 > **Alcance:** Código fuente, arquitectura, documentación y flujos de HelpDesk (Expo + Supabase)

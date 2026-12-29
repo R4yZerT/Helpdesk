@@ -1,58 +1,53 @@
-# HelpDesk — Mesa de Servicio
+# HelpDesk
 
-Monorepo Expo + Supabase. 4 roles (usuario/técnico/jefe/admin) con clasificación IA (BETO + reglas), SLA, realtime y telemetría.
+Mesa de ayuda interna con solicitudes, asignación técnica, seguimiento, administración, tablero y clasificación asistida por IA. Aplicación multiplataforma con Expo, React Native y Supabase.
+
+## Inicio rápido
+
+Requiere Node.js 22 o superior, pnpm 9 y Supabase de desarrollo. Para Docker y ML consulta las guías enlazadas.
+
+```bash
+pnpm install --frozen-lockfile
+cp .env.example .env
+# Configura la URL y la clave pública de Supabase en .env
+pnpm --filter @helpdesk/shared build
+pnpm web
+# O para móvil
+pnpm mobile
+```
+
+Los comandos de inicio compilan `shared`. Para recompilarlo al editarlo ejecuta `pnpm --filter @helpdesk/shared exec tsc -p tsconfig.build.json --watch` en otra terminal.
 
 ## Estructura
-```
-apps/mobile  # Expo RN
-apps/web     # Expo Web (react-native-web) + Dockerfile prod/dev
-shared       # @helpdesk/shared (datos, lógica y vistas compartidas)
-supabase     # migrations, config, functions
-```
 
-## Arquitectura de la app
+| Ruta | Contenido |
+|---|---|
+| `apps/web` y `apps/mobile` | Entradas, navegación y adaptadores de plataforma |
+| `shared/src/app/features` | Vistas compartidas |
+| `shared/src/app/logic` | Hooks de negocio y estado |
+| `shared/src/app/data` y `shared/src` | Acceso a datos, contratos y validaciones |
+| `shared/src/ui` | Componentes visuales y temas |
+| `supabase` | Migraciones, funciones y pruebas |
+| `ml` | Clasificador BETO, entrenamiento y pronóstico |
 
-- `shared/src` contiene contratos y operaciones de datos de Supabase, como `tickets.ts`, `admin.ts` y `dashboard.ts`.
-- `shared/src/app/data` contiene operaciones de acceso a datos de la aplicación, como la creación de tickets con adjuntos.
-- `shared/src/app/logic` contiene hooks de estado y flujos de negocio.
-- `shared/src/app/features` contiene las pantallas y componentes React Native usados por web, iOS y Android.
-- `apps/web` y `apps/mobile` contienen la navegación, el inicio de sesión y los adaptadores de plataforma. Los selectores de archivos, el almacenamiento de sesión y las exportaciones usan las API disponibles en cada entorno.
+## Documentación
 
-Las entradas de pantalla de cada app reexportan la implementación compartida. Las pantallas de importación web y la recuperación de contraseña conservan sus integraciones específicas.
+- [Arquitectura y flujo de tickets](documentation/arquitectura.md)
+- [Operación, despliegue y pruebas](documentation/operaciones.md)
+- [Paridad web y móvil](documentation/paridad-web-movil.md)
+- [Requisitos](documentation/documento-requisitos.md) y [sistema de diseño](documentation/design-system.md)
+- [Supabase](supabase/README.md) y [runbook del ciclo de tickets](documentation/runbook-supabase-ciclo-tickets.md)
+- [Modelos de IA](documentation/modelos-ia.md), [reentrenamiento](documentation/reentrenamiento-ia.md) y [ML](ml/README.md)
+- [Push](documentation/runbook-push.md) y [Jenkins](docs/jenkins-setup.md)
+- [Web y E2E](apps/web/README.md) y [móvil](apps/mobile/README.md)
+- [Auditoría técnica histórica](documentation/auditoria-tecnica-integral.md)
 
-## Stack
-Expo 57 / RN 0.86 / React 19 / TS 6 / pnpm 9 — Supabase (Postgres, RLS, Auth, Realtime)
-
-## Dev
-```bash
-pnpm install
-pnpm typecheck && pnpm test
-pnpm --filter @helpdesk/shared test:coverage  # coverage shared (~89% líneas)
-pnpm mobile   # Expo
-pnpm web      # Expo web
-```
-Los comandos de inicio compilan `shared` antes de abrir Expo. Para recargar cambios en el código compartido durante el desarrollo, ejecuta también en otra terminal
+## Verificación
 
 ```bash
-pnpm --filter @helpdesk/shared exec tsc -p tsconfig.build.json --watch
+pnpm --filter @helpdesk/shared build
+pnpm typecheck
+pnpm test
 ```
 
-Backend: Supabase Cloud (proyecto linkeado via `supabase link`).
-
-Env: `cp .env.example .env` → `EXPO_PUBLIC_SUPABASE_URL` / `ANON_KEY` (https://*.supabase.co).
-Opcional: `EXPO_PUBLIC_SENTRY_DSN` (observabilidad; vacío = desactivado), `EXPO_PUBLIC_BETO_URL` (default http://localhost:8001).
-
-### E2E web
-```bash
-pnpm test:e2e
-```
-Los flujos autenticados requieren cuentas de prueba dedicadas y omiten los casos cuyo par de credenciales no esté configurado:
-`E2E_TEST_USER` / `E2E_TEST_PASSWORD` (solicitante), `E2E_TECNICO_USER` / `E2E_TECNICO_PASS`,
-`E2E_JEFE_USER` / `E2E_JEFE_PASS` y `E2E_ADMIN_USER` / `E2E_ADMIN_PASS`.
-Configura estas variables en el entorno local o en secretos de CI; no uses credenciales de producción. Los E2E pueden crear o modificar tickets de prueba.
-
-## Docker
-```bash
-docker compose up --build  # web :3000 + beto :8001 (verificado 2026-09-22: build OK, ambos healthy)
-```
-Ver `apps/web/Dockerfile` y `docker-compose.yml`.
+Consulta la guía de operación para pruebas de integración y despliegue. Los E2E autenticados requieren cuentas de prueba y pueden modificar datos.

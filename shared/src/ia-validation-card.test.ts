@@ -1,6 +1,5 @@
 import { readAppSource } from './app-source.test-utils.js';
 // RF IA validación — evita tarjetas vacías y limita el feedback al técnico asignado.
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 function repo(path: string): string {
@@ -13,7 +12,7 @@ describe('Tarjeta de validación IA', () => {
   it('oculta filas sin categoría sugerida y admite una sugerencia sin mesa', () => {
     expect(card).toContain('if (!haySugerencia) return null;');
     expect(card).toContain('const haySugerencia = fb.sugeridoCategoriaId != null;');
-    expect(card).toContain('fb.sugeridoMesaId === null || ticketMesaId === fb.sugeridoMesaId');
+    expect(card).toContain('fb.sugeridoMesaId !== null && fb.sugeridoMesaId !== ticketMesaId');
     expect(card).toContain('if (!fb || fb.estado !== \'pendiente\') return null;');
   });
 
@@ -27,10 +26,11 @@ describe('Tarjeta de validación IA', () => {
     expect(card).not.toContain('#—');
   });
 
-  it('explica la validación y compara la sugerencia con la clasificación actual', () => {
-    expect(card).toContain('Como técnico asignado, confirma si la clasificación coincide con el problema reportado.');
-    expect(card).toContain('Sugerencia de IA');
-    expect(card).toContain('Clasificación actual');
+  it('muestra solo los campos sugeridos que difieren del resumen', () => {
+    expect(card).toContain('La sugerencia coincide con los detalles del ticket.');
+    expect(card).toContain('categoriaDifiere ?');
+    expect(card).toContain('mesaDifiere ?');
+    expect(card).not.toContain('Clasificación actual');
     expect(card).toContain('No, reclasificar');
   });
 

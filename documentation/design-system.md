@@ -29,7 +29,7 @@
 | `textSoft` | `#334155` | labels |
 
 ### Radius / Space / Shadow / Tipografía
-- `radius: sm10 md14 lg20 xl28 full999` — Cards `lg` 20, inputs `md` 12, chips `full`, pills `999`.
+- `radius: sm10 md14 lg20 xl28 full999` — Cards `lg` 20, inputs `md` 14, chips `full`, pills `999`.
 - `spacing(n)=n*4`, `space 1:4 2:8 3:12 4:16 5:20 6:24 8:32 10:40 12:48 16:64`.
 - `shadow: soft 0 1 3 rgba(15,23,42,0.05) / medium 0 4 12 rgba(15,23,42,0.08) / overlay 0 12 28 rgba(15,23,42,0.12)` — Cards `soft`, FAB `medium`.
 - `font: display/body Inter fallback System, mono JetBrains Mono` — `typography: displayLg 40/48 700 -0.8 / headlineLg 32/40 600 / headlineMd 24/32 600 / headlineSm 20/28 600 / titleMd 16/24 600 / bodyLg 16/24 400 / bodyMd 14/20 400 / bodySm 12/16 400 / labelMd 12/16 500 0.12 / codeMd 13/18 500`.
@@ -57,23 +57,22 @@
 - `HeatmapCarga` — table `min-w 580px 5 filas Lun-Vie ×15 cols 07-21`: cells `w2.5 h2.5 rounded-xs` escala `Baja #EEF2F7 / Media #A0CAFF / Alta #0E87E2 / Pico #FD7C06`, picos `08-10h`.
 - `TimelineAlertas` — card `border-l-3 #FD7C06 bg #FFF7ED` + badge pulse + `Confianza 94.2%`.
 
-## Páginas
+## Pantallas y temas
 
-- **Dashboard** `apps/*/features/dashboard/DashboardScreen.tsx` — `AppShell + FilterBar Hoy/7d/30d + mesas + 4 KPIs (SLA riesgo = vencidos·por_vencer danger/warn/success) + Donut/Bars + Area 30d + Heatmap/Timeline`. Datos `shared/src/dashboard.ts` (`getKPIs/getStatsPorEstado/getStatsPorPrioridad/getEvolucionPorMesa/getCargaHoraria/listAlertasIA`) con filtros `DashboardFilters`. SLA via `shared/src/sla.ts` (`SLA_MINUTOS, getSlaVencimiento, getSlaEstado, getSlaProgreso, formatSlaRestante`). Export via `shared/src/export.ts`.
-- **MisSolicitudes** — header `BANDEJA 10 uppercase #94A3B8 + h1 22 extrabold + counters activos/total`, Filter Card `bg white rounded-xl border #E2E8F0 p16`: search `h44 pl12 border #CBD5E1 + clear 32`, pills `Estado/Prioridad h32 px14 rounded-full 11/600`, footer `23 resultados + Limpiar`, grid `md:grid-cols-2 gap12`, card `bg white rounded-xl border p16 hover #CBD5E1`: top `#0042 JetBrains Mono 12/800 muted + badges`, h2 `14 extrabold`, p `12 #64748B line-clamp-2`, divider, meta `Mesa · hace Xh (relativeTime) · Técnico asignado`, banner `¿No encuentras? + Limpiar filtros`, FAB `fixed bottom-6 right-6 h48 px18 bg #FD7C06 rounded-full shadow-medium border #FED7AA`.
-- **Crear** — breadcrumb + `NUEVA INCIDENCIA 10 uppercase + h1 22 extrabold Crear Solicitud de Soporte`, form `max-w 680 Card p20 gap12`: AI card `EFF6FF #DBEAFE 82% + Aplicar sugerencia #0E87E2`, Mesa 4 cards `minW140 border12 active border-2 #0E87E2 bg #EFF6FF`, Categoría chips agrupados por dominio, Asunto `minH44 border12 + 200`, Descripción `minH120 + 5000`, Prioridad segmented `4 × 11/700 capitalize active #EAF3FF/danger naranja`, adjuntos dashed `#CBD5E1 #F8FAFC p18`, acciones `ghost Cancelar + submit #FD7C06 h48`.
-- **Detalle** — header `kicker dot + #0042 Mono pill + prioridad/estado badges + SLA pulse (vigente success/por_vencer warning/vencido danger) + h1 20 extrabold + meta Mesa · Cat · Reportado`, split `lg:grid-cols-12 gap6 8+4`: left `Descripción Card + terminal #0F172A mono #A7F3D0 + solución Box + tabs Comentarios/Historial/Archivos + comentarios (interno naranja #FFF7ED) + composer h44 + Switch Interno #FD7C06`, right `FSM Card Solucionar #FD7C06 + ghost Requerir Info/Reasignar + Transición chips + Reasignar UUID/mesa + Progreso 5 nodos dot+line + SLA vencimiento (getSlaVencimiento/slaVenceEn + getSlaEstado/slaEstadoTone + getSlaProgreso % + formatSlaRestante "Vence … / X min restantes / Vencido hace…" + bar success/warning/danger) + atributos` (Escalar N3 retirado 2026-09).
+Las vistas comunes están en `shared/src/app/features`. Las pantallas de tickets adaptan el ancho con `useWindowDimensions`. Los componentes de tickets viven en `shared/src/app/features/tickets/components`.
 
-## A11y
+El tablero compone `KpiRow`, `EstadoPrioridadRow`, `ChartsSection` y `CargaAlertasSection` desde `shared/src/ui/dashboard`. Los datos se consultan desde `useDashboard` y los módulos del dominio en `shared/src`.
 
-- `accessibilityRole="button"`, `accessibilityLabel` en todos los Pressable (Buscar, Filtro, Crear, Enviar, Reintentar), `accessibilityState={{selected/disabled}}`, `table.sr-only` en Donut/Heatmap, `accessible="alert"` en vacíos, touch `44` en inputs/buttons, `TextInput accessibilityLabel` en búsqueda/composer.
+`ThemeProvider` y `useTheme` permiten seleccionar el esquema claro u oscuro. Usa los tokens de `theme.ts` y `darkTheme` para mantener contraste y paridad visual. El almacenamiento del esquema se adapta en cada app.
+
+## Accesibilidad
+
+Usa etiquetas y roles accesibles para controles interactivos, estados de carga y mensajes de error. Comprueba navegación por teclado en web y lectores de pantalla en dispositivos. La cobertura de accesibilidad debe verificarse en cada pantalla.
 
 ## Uso
 
-```ts
-import { theme, Card, Badge, Button } from '@helpdesk/shared';
-import { AppShell, FilterBar, Sidebar } from '@helpdesk/shared';
-import { KpiCard, DonutEstado, BarsPrioridad, AreaEvolucion, HeatmapCarga, TimelineAlertas } from '@helpdesk/shared';
-import { getKPIs, getStatsPorEstado } from '@helpdesk/shared'; // DashboardFilters
-import { ticketsToRows, toCsv, downloadCsv } from '@helpdesk/shared';
+```tsx
+import { Card, Badge, Button, useTheme } from '@helpdesk/shared';
 ```
+
+Para el ciclo de compilación de componentes compartidos consulta la [arquitectura](arquitectura.md).

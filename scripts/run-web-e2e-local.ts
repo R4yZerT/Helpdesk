@@ -1,0 +1,72 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+
+async function run() {
+  const statusArgs = ['exec', 'supabase', 'status', '-o', 'json'];
+  if (process.env.E2E_SUPABASE_WORKDIR) {
+    statusArgs.push('--workdir', process.env.E2E_SUPABASE_WORKDIR);
+  }
+  const status = JSON.parse(execFileSync('pnpm', statusArgs, {
+    encoding: 'utf8',
+  }));
+  const endpoint = new URL(status.API_URL);
+  if (endpoint.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(endpoint.hostname)) {
+    throw new Error('Las pruebas requieren un Supabase local en loopback.');
+  }
+  if (!status.ANON_KEY || !status.SERVICE_ROLE_KEY) {
+    throw new Error('La instancia local no proporcionó las claves de prueba.');
+  }
+
+  const service = createClient(endpoint.origin, status.SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: mesa, error: mesaError } = await service
+    .from('mesas').select('id').eq('nombre', 'TIC').eq('activa', true).single();
+  if (mesaError || !mesa) throw new Error('El seed local debe incluir la mesa TIC activa.');
+
+  const suffix = randomUUID();
+  async function createActor(label: string, name: string) {
+    const email = `e2e-${label}-${suffix}@example.com`;
+    const password = randomBytes(24).toString('base64url') + 'Aa1!';
+    const { data, error } = await service.auth.admin.createUser({
+      email, password, email_confirm: true, user_metadata: { full_name: name },
+    });
+    if (error || !data.user) throw new Error(`No se pudo provisionar la cuenta local ${label}.`);
+    return { id: data.user.id, email, password };
+  }
+
+  const requester = await createActor('solicitante', 'Solicitante E2E');
+  const technician = await createActor('tecnico', 'Técnico E2E');
+  const { error: profileError } = await service.from('profiles')
+    .update({ rol: 'tecnico', mesa_id: mesa.id }).eq('id', technician.id).select('id').single();
+  if (profileError) throw new Error('No se pudo habilitar el técnico de la mesa de prueba.');
+
+  const result = spawnSync('pnpm', [
+    '--filter', 'web', 'test:e2e', '--project=chromium',
+    'login.spec.ts', 'auth-validacion.spec.ts', 'guardias.spec.ts', 'local-ticket-workflow.spec.ts', 'bandeja-filtros.spec.ts',
+  ], {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      EXPO_PUBLIC_SUPABASE_URL: endpoint.origin,
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: status.ANON_KEY,
+      EXPO_PUBLIC_BETO_URL: '',
+      EXPO_PUBLIC_SENTRY_DSN: '',
+      EXPO_NO_TELEMETRY: '1',
+      EXPO_OFFLINE: '1',
+      E2E_LOCAL_SUPABASE: '1',
+      E2E_TEST_USER: requester.email,
+      E2E_TEST_PASS: requester.password,
+      E2E_TECNICO_USER: technician.email,
+      E2E_TECNICO_PASS: technician.password,
+    },
+  });
+  if (result.error) throw result.error;
+  process.exitCode = result.status ?? 1;
+}
+
+run().catch((error: Error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

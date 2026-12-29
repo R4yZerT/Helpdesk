@@ -1,5 +1,7 @@
 # Jenkins CI/CD — Guía de puesta en marcha (HelpDesk)
 
+Guía de configuración local. La disponibilidad del servicio y el estado de las credenciales deben verificarse en cada entorno.
+
 Jenkins LTS local: `http://127.0.0.1:8080` (servicio brew `jenkins-lts`).
 Pipeline definido en `/Jenkinsfile`. Decisión vigente: **Jenkins local + Docker local**,
 móvil vía **EAS Build + EAS Update**. No tocar código de features desde CI.
@@ -18,7 +20,9 @@ Sin `supabase-url` / `supabase-anon-key` el build falla en el stage Install.
 ## 2. Crear el job (opción A — script)
 
 ```bash
-export JENKINS_USER=admin JENKINS_TOKEN=<tu-api-token>
+export JENKINS_USER=admin
+read -r -s -p "Token Jenkins: " JENKINS_TOKEN
+export JENKINS_TOKEN
 # El token se genera en Jenkins > usuario > Configure > API Token
 ./scripts/jenkins-create-job.sh HelpDesk
 ```
@@ -34,7 +38,7 @@ rama `fix/pr-misSolicitudes-ia-adjuntos`, Script Path `Jenkinsfile`).
    - Branch: `*/fix/pr-misSolicitudes-ia-adjuntos`
    - Script Path: `Jenkinsfile`
 3. **Build Triggers**: vacío (lanzamiento manual / parametrizado).
-4. Save → **Build with Parameters**.
+4. Guarda y selecciona **Build with Parameters**. Para desplegar `main`, cambia la rama a `*/main` en la configuración del job.
 
 ## 4. Parámetros del pipeline
 
@@ -55,10 +59,18 @@ Supabase DB push (opt-in) → Docker build+deploy web → EAS build (opt-in).
 - EAS Update (OTA) se hace manual por ahora:
   `cd apps/mobile && eas update --branch production`.
 
-## 6. Pendientes (requieren acción del usuario)
+## 6. Comprobaciones antes de desplegar
 
-- [ ] Crear las 4 credenciales en la UI de Jenkins (§1).
+- [ ] Configurar las credenciales necesarias en la UI de Jenkins (§1).
 - [ ] Crear el job (script §2 o UI §3).
 - [ ] Generar API token de Jenkins para el script / lanzar primer build.
 - [ ] `eas login && eas init` en `apps/mobile` + credencial `expo-token`.
 - [ ] (Opcional) `PUSH_SUPABASE_DB=true` solo cuando se quiera aplicar migraciones.
+
+## Verificación de producción
+
+El paso `DEPLOY_WEB` reconstruye el servicio web del Docker local y comprueba HTTP en el puerto 3000. Requiere el modelo BETO montado y la configuración de Compose. Verifica el commit del checkout y la URL del entorno antes de ejecutar.
+
+El paso `EAS_BUILD` es opcional y lanza una compilación en EAS. Publicar un update OTA requiere configurar el proyecto Expo y ejecutar el proceso correspondiente. El pipeline no aplica migraciones salvo que se active `PUSH_SUPABASE_DB`. Un push a `main` por sí solo no confirma que web, móvil o Supabase estén desplegados.
+
+Consulta la [guía de operaciones](../documentation/operaciones.md).

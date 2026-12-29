@@ -1,7 +1,6 @@
 # Runbook — RF-23 push en producción
 
-El código está completo (migraciones + Edge `send-push` + registro de token en móvil).
-Solo falta la habilitación en el proyecto Supabase de producción. Pasos en orden:
+La implementación incluye migraciones, la Edge Function `send-push` y el registro de token móvil. Verifica la configuración y el historial del proyecto destino antes de habilitar el envío. Pasos en orden:
 
 ## 1. Extensiones
 
@@ -17,6 +16,8 @@ select extname from pg_extension where extname in ('pg_net', 'pg_cron');
 ```
 
 ## 2. Configuración del sender
+
+Estas opciones contienen una credencial privilegiada. Restringe el acceso a la configuración y a los registros de la base. Nunca incluyas la clave en el cliente ni en el repositorio.
 
 ```sql
 alter database postgres set app.settings.functions_url = 'https://<ref>.supabase.co/functions/v1';
@@ -43,10 +44,12 @@ Verificar:
 
 ```sql
 select jobname, schedule from cron.job where jobname = 'send_push_cada_5min';
-select public.send_push_disparo();
+-- Consultar el job no envía notificaciones.
 ```
 
 ## 5. Prueba de despacho (sin enviar)
+
+`send_push_disparo()` puede iniciar un envío real. Ejecútalo solo cuando el despacho esté autorizado.
 
 Con JWT de jefe/administrador:
 
