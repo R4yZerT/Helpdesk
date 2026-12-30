@@ -54,7 +54,7 @@ async function run() {
   const result = spawnSync('pnpm', [
     '--filter', 'web', 'test:e2e', '--project=chromium', '--workers=1',
     'login.spec.ts', 'auth-validacion.spec.ts', 'guardias.spec.ts', 'local-ticket-workflow.spec.ts', 'bandeja-filtros.spec.ts',
-    'dashboard.spec.ts', 'realtime-scope.spec.ts',
+    'admin-usuarios.spec.ts', 'dashboard.spec.ts', 'realtime-scope.spec.ts',
   ], {
     stdio: 'inherit',
     env: {

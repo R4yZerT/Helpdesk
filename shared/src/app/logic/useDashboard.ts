@@ -21,6 +21,11 @@ type PronosticoDia,
 } from '../../index.js';
 import { useAppServices,type ExportTable } from '../services.js';
 
+import { matchesDashboardMesa } from '../../dashboard-category.js';
+import { exportResult } from './export-result.js';
+
+const EXPORT_LIMIT = 2000;
+
 let subscriptionSequence = 0;
 
 export function useDashboard(analysisOpen: boolean) {
@@ -33,7 +38,7 @@ export function useDashboard(analysisOpen: boolean) {
   const fixedMesaId = profile?.mesa_id ?? null;
   const [mesaId, setMesaId] = React.useState<number | ''>('');
   const [mesas, setMesas] = React.useState<Mesa[]>([]);
-  const [categorias, setCategorias] = React.useState<{ id: number; nombre: string }[]>([]);
+  const [catalogo, setCategorias] = React.useState<{ id: number; nombre: string; dominio: string }[]>([]);
   const [tecnicos, setTecnicos] = React.useState<{ id: string; nombre: string }[]>([]);
   const [estado, setEstado] = React.useState('');
   const [prioridad, setPrioridad] = React.useState('');
@@ -133,12 +138,12 @@ export function useDashboard(analysisOpen: boolean) {
 
   React.useEffect(() => {
     fetchMesas(supabase).then(setMesas).catch((err) => reportError(err, { flujo: 'dashboard-mesas' }));
-    type CategoriaRow = { id: number; subcategoria: string | null };
+    type CategoriaRow = { id: number; subcategoria: string | null; dominio: string };
     type PerfilRow = { id: string; full_name: string | null };
-    supabase.from('ticket_categories').select('id,subcategoria').eq('activa', true).order('subcategoria').then(({ data, error }) => {
+    supabase.from('ticket_categories').select('id,subcategoria,dominio').eq('activa', true).order('subcategoria').then(({ data, error }) => {
       if (error) { reportError(error, { flujo: 'dashboard-categorias' }); return; }
       const rows = (data ?? []) as unknown as CategoriaRow[];
-      setCategorias(rows.map((c) => ({ id: c.id, nombre: c.subcategoria ?? String(c.id) })));
+      setCategorias(rows.map((c) => ({ id: c.id, nombre: c.subcategoria ?? String(c.id), dominio: c.dominio })));
     });
     let profiles = supabase.from('profiles').select('id,full_name,rol').in('rol', ['tecnico', 'jefe']).eq('activo', true);
     if (fixedMesaId != null) profiles = profiles.eq('mesa_id', fixedMesaId);
@@ -158,20 +163,32 @@ export function useDashboard(analysisOpen: boolean) {
     return () => { active = false; };
   }, [analysisOpen, fixedMesaId, supabase, reportError]);
 
+  const categorias = React.useMemo(() => {
+    const selected = fixedMesaId ?? mesaId;
+    if (selected === '' || !mesas.length) return catalogo;
+    return catalogo.filter(c => matchesDashboardMesa(c.dominio, [selected], mesas));
+  }, [catalogo, fixedMesaId, mesaId, mesas]);
+
+  React.useEffect(() => {
+    if (categoriaId !== '' && catalogo.length && !categorias.some(c => c.id === categoriaId)) {
+      setCategoriaId('');
+    }
+  }, [categoriaId, catalogo, categorias]);
+
   const reset = () => {
     setRange('30d'); setMesaId(''); setEstado(''); setPrioridad(''); setCategoriaId('');
     setTecnicoId(''); setCustomDesde(''); setCustomHasta('');
   };
   const onExport = React.useCallback(async () => {
     try {
-      const data = await fetchTicketsFiltrados(supabase, filters, 2000);
+      const data = await fetchTicketsFiltrados(supabase, filters, EXPORT_LIMIT + 1);
       const mesaName = (id: number | null) => mesas.find((m) => m.id === id)?.nombre ?? String(id ?? '—');
       const categoriaName = (id: number) => categorias.find((c) => c.id === id)?.nombre ?? String(id);
       const tecnicoName = (id: string) => tecnicos.find((t) => t.id === id)?.nombre ?? id;
-      const rows = ticketsToRows(data ?? [], mesaName);
+      const rows = ticketsToRows(data.slice(0, EXPORT_LIMIT), mesaName);
       const csv = toCsvWithMeta(rows, filters, { mesaName, categoriaName, tecnicoName });
       const ok = await saveCsv(buildExportFilename('dashboard', 'csv'), csv);
-      if (ok) fb.show('CSV listo', `Se generaron ${rows.length} filas.`, 'success');
+      if (ok) fb.show('CSV listo', exportResult(rows.length, data.length, false), data.length > rows.length ? 'warning' : 'success');
       else fb.show('Exportación no disponible', 'No se pudo guardar el CSV.', 'warning');
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Error al exportar CSV';
@@ -180,18 +197,19 @@ export function useDashboard(analysisOpen: boolean) {
     }
   }, [filters, mesas, categorias, tecnicos]);
   // Tabla de datos filtrados para PNG/PDF basados en datos (fallback del screenshot)
-  const fetchExportTable = React.useCallback(async (): Promise<ExportTable> => {
-    const data = await fetchTicketsFiltrados(supabase, filters, 2000);
+  const fetchExportTable = React.useCallback(async () => {
+    const data = await fetchTicketsFiltrados(supabase, filters, EXPORT_LIMIT + 1);
     const mesaName = (id: number | null) => mesas.find((m) => m.id === id)?.nombre ?? String(id ?? '—');
     const categoriaName = (id: number) => categorias.find((c) => c.id === id)?.nombre ?? String(id);
     const tecnicoName = (id: string) => tecnicos.find((t) => t.id === id)?.nombre ?? id;
-    const rows = ticketsToRows(data ?? [], mesaName);
-    return {
+    const rows = ticketsToRows(data.slice(0, EXPORT_LIMIT), mesaName);
+    const table: ExportTable = {
       title: 'Tablero de tickets',
       subtitle: (await import('../../index.js')).formatFiltrosResumen(filters, { mesaName, categoriaName, tecnicoName }),
       header: ['numero', 'asunto', 'estado', 'prioridad', 'mesa', 'categoria', 'creado', 'actualizado'],
       rows: rows.map((r) => [r.numero, r.asunto, r.estado, r.prioridad, r.mesa, r.categoria, r.creado, r.actualizado]),
     };
+    return { table, matching: data.length };
   }, [filters, mesas, categorias, tecnicos]);
 
   const onExportPng = React.useCallback(async () => {
@@ -199,18 +217,18 @@ export function useDashboard(analysisOpen: boolean) {
       if (!supportsDocumentExports) { fb.show('No disponible', 'Exportar PNG solo disponible en web', 'warning'); return; }
       if (await tableExports.captureDashboard()) return;
       // Fallback basado en datos (nunca sale vacío)
-      const table = await fetchExportTable();
+      const { table, matching } = await fetchExportTable();
       const { count } = await exportTablePng('dashboard', table);
-      fb.show('PNG listo', `El tablero como imagen no se pudo capturar; se exportó la tabla con ${count} filas.`, 'success');
+      fb.show('PNG listo', `Se exportó la tabla en lugar de la captura. ${exportResult(count, matching, matching <= EXPORT_LIMIT)}`, count < matching ? 'warning' : 'success');
     } catch (e: unknown) { reportError(e, { flujo: 'dashboard-export-png' }); fb.show('Error al exportar', 'Error al exportar PNG', 'error'); }
   }, [fb, filters, mesas, categorias, tecnicos]);
   const onExportPdf = React.useCallback(async () => {
     try {
       if (!supportsDocumentExports) { fb.show('No disponible', 'Exportar PDF solo disponible en web', 'warning'); return; }
       // PDF siempre desde datos (texto real, paginado): el screenshot de gráficas suele salir vacío
-      const table = await fetchExportTable();
+      const { table, matching } = await fetchExportTable();
       const { count } = await exportTablePdf('dashboard', table);
-      fb.show('PDF listo', `Se generaron ${count} filas (dataset completo).`, 'success');
+      fb.show('PDF listo', exportResult(count, matching, matching <= EXPORT_LIMIT), count < matching ? 'warning' : 'success');
     } catch (e: unknown) { reportError(e, { flujo: 'dashboard-export-pdf' }); fb.show('Error al exportar', 'Error al exportar PDF', 'error'); }
   }, [fb, filters, mesas, categorias, tecnicos]);
   return {
