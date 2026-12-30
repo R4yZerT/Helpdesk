@@ -30,7 +30,7 @@ export function getMesaNombrePorDominio(dominio: string): string | null {
   return DOMINIO_A_MESA_NOMBRE[normalizarNombre(dominio)] ?? null;
 }
 
-// Compatibilidad: Dashboard/FilterBar comparan contra IDs de mesa 1..4 del seed inicial.
+// Compatibilidad con los IDs de mesa 1..4 del seed inicial.
 // Para crear tickets se prefiere resolverMesaId (por nombre, con IDs reales).
 export function getMesaIdPorDominio(dominio: string): number | null {
   switch (normalizarNombre(dominio)) {

@@ -1,20 +1,13 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
 import {
-ADJUNTO_MAX_COUNT,
-fetchCategorias,fetchMesas,
-getPrioridadPorCategoria,
-predecirCategoria,
-resolverMesaId,
-useFeedback,
-validateAdjunto,
-validateCreateTicket,
-type CreateTicketInput,
-type Mesa,
-type PrediccionCategoria,
-type TicketCategoria,
-} from '../../index.js';
+  ADJUNTO_MAX_COUNT, fetchCategorias, fetchMesas, validateAdjunto, validateCreateTicket,
+  type CreateTicketInput, type Mesa, type TicketCategoria,
+} from '../../tickets.js';
+import { predecirCategoria, type PrediccionCategoria } from '../../ia.js';
+import { useFeedback } from '../../ui/useFeedback.js';
 import { createTicketWithAttachments } from '../data/create-ticket.js';
 import { useAppServices } from '../services.js';
+import { ticketCategorySelection } from './ticket-category-selection.js';
 
 export function useCreateTicket(onDone?: () => void) {
   const { supabase, reportError, createRequestId, pickDocuments } = useAppServices();
@@ -153,12 +146,7 @@ export function useCreateTicket(onDone?: () => void) {
 
   const onSelectCategoria = (c: TicketCategoria) => {
     eleccionManualRef.current = true;
-    setForm(f => ({
-      ...f,
-      categoriaId: c.id,
-      prioridad: getPrioridadPorCategoria(c.id, categorias),
-      mesaId: resolverMesaId(c.dominio, mesas),
-    }));
+    setForm(f => ({ ...f, ...ticketCategorySelection(c, categorias, mesas) }));
   };
 
   const aplicarSugerencia = () => {
