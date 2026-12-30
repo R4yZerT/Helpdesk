@@ -1,3 +1,4 @@
+import { exportResult } from './export-result.js';
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { createMesa,listMesasPaginated,resolveSecretariaId,setMesaActiva,updateMesa,validateCreateMesa,validateUpdateMesa,type Mesa } from '../../index.js';
 import { useAppServices,type ExportTable } from '../services.js';
@@ -43,7 +44,10 @@ export function useAdminMesas() {
     return () => { if (debRef.current) clearTimeout(debRef.current); };
   }, [q]);
 
+  const [revision, setRevision] = useState(0);
+  const latestRequest = useRef(0);
   const fetchPage = useCallback(async (targetPage: number, opts: { reset?: boolean } = {}) => {
+    const request = ++latestRequest.current;
     const first = targetPage === 0;
     if (first) setLoading(true); else setLoadingMore(true);
     setErrorMsg(null);
@@ -55,22 +59,29 @@ export function useAdminMesas() {
         pageSize: PAGE_SIZE,
         secretariaId: secretariaId ?? undefined,
       });
+      if (request !== latestRequest.current) return;
       setTotal(res.count);
-      setHasMore(res.data.length === PAGE_SIZE);
+      setHasMore((targetPage + 1) * PAGE_SIZE < res.count);
       setPage(targetPage);
       setMesas((prev) => (opts.reset || first ? res.data : [...prev, ...res.data]));
     } catch (e) {
+      if (request !== latestRequest.current) return;
       setErrorMsg(getErrorMessage(e));
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
-      setRefreshing(false);
+      if (request === latestRequest.current) {
+        setLoading(false);
+        setLoadingMore(false);
+        setRefreshing(false);
+      }
     }
   }, [qDeb, activa, secretariaId]);
 
-  useEffect(() => { fetchPage(0, { reset: true }); }, [fetchPage]);
+  useEffect(() => {
+    void fetchPage(0);
+    return () => { latestRequest.current++; };
+  }, [fetchPage, revision]);
 
-  const onRefresh = useCallback(() => { setRefreshing(true); fetchPage(0, { reset: true }); }, [fetchPage]);
+  const onRefresh = useCallback(() => { setRefreshing(true); fetchPage(0); }, [fetchPage]);
   const onEndReached = useCallback(() => {
     if (loadingMore || loading || !hasMore) return;
     fetchPage(page + 1);
@@ -78,8 +89,8 @@ export function useAdminMesas() {
 
   const hasActiveFilters = !!qDeb || activa !== 'todos';
   const clearFilters = () => { setQ(''); setActiva('todos'); };
-  // Exportación desde datos completos (no solo la página visible ni screenshots)
-  const fetchAllForExport = useCallback(async (): Promise<Mesa[]> => {
+  // Exportación desde la consulta filtrada (no solo la página visible ni screenshots)
+  const fetchForExport = useCallback(async () => {
     const res = await listMesasPaginated(supabase, {
       search: qDeb || undefined,
       activa: activa as never,
@@ -87,7 +98,7 @@ export function useAdminMesas() {
       pageSize: 1000,
       secretariaId: secretariaId ?? undefined,
     });
-    return res.data;
+    return res;
   }, [qDeb, activa, secretariaId]);
 
   const buildTable = useCallback((all: Mesa[]): ExportTable => ({
@@ -99,25 +110,28 @@ export function useAdminMesas() {
 
   const onExportCsv = useCallback(async () => {
     try {
-      const table = buildTable(await fetchAllForExport());
+      const result = await fetchForExport();
+      const table = buildTable(result.data);
       const { count, ok } = await exportTableCsv('admin-dependencias', table);
-      setFeedback({ visible: true, variant: ok ? 'success' : 'info', title: ok ? 'CSV listo' : 'CSV generado', message: `Se generaron ${count} filas (dataset completo).` });
+      setFeedback({ visible: true, variant: ok ? 'success' : 'info', title: ok ? 'CSV listo' : 'CSV generado', message: exportResult(count, result.count) });
     } catch (e: unknown) { reportError(e, { flujo: 'admin-mesas-export-csv' }); setFeedback({ visible: true, variant: 'error', title: 'Error al exportar CSV', message: getErrorMessage(e) }); }
-  }, [fetchAllForExport, buildTable]);
+  }, [fetchForExport, buildTable]);
   const onExportPng = useCallback(async () => {
     try {
-      const table = buildTable(await fetchAllForExport());
+      const result = await fetchForExport();
+      const table = buildTable(result.data);
       const { count } = await exportTablePng('admin-dependencias', table);
-      setFeedback({ visible: true, variant: 'success', title: 'PNG listo', message: `Se generaron ${count} filas (dataset completo).` });
+      setFeedback({ visible: true, variant: 'success', title: 'PNG listo', message: exportResult(count, result.count) });
     } catch (e: unknown) { reportError(e, { flujo: 'admin-mesas-export-png' }); setFeedback({ visible: true, variant: 'error', title: 'Error al exportar PNG', message: getErrorMessage(e) }); }
-  }, [fetchAllForExport, buildTable]);
+  }, [fetchForExport, buildTable]);
   const onExportPdf = useCallback(async () => {
     try {
-      const table = buildTable(await fetchAllForExport());
+      const result = await fetchForExport();
+      const table = buildTable(result.data);
       const { count } = await exportTablePdf('admin-dependencias', table);
-      setFeedback({ visible: true, variant: 'success', title: 'PDF listo', message: `Se generaron ${count} filas (dataset completo).` });
+      setFeedback({ visible: true, variant: 'success', title: 'PDF listo', message: exportResult(count, result.count) });
     } catch (e: unknown) { reportError(e, { flujo: 'admin-mesas-export-pdf' }); setFeedback({ visible: true, variant: 'error', title: 'Error al exportar PDF', message: getErrorMessage(e) }); }
-  }, [fetchAllForExport, buildTable]);
+  }, [fetchForExport, buildTable]);
 
   const toggleActiva = (m: Mesa) => setConfirmToggle(m);
   const doToggleActiva = async () => {
@@ -125,7 +139,7 @@ export function useAdminMesas() {
     setToggleLoading(true);
     try {
       const upd = await setMesaActiva(supabase, confirmToggle.id, !confirmToggle.activa);
-      setMesas((prev) => prev.map((x) => (x.id === confirmToggle.id ? upd : x)));
+      setRevision(n => n + 1);
       setFeedback({ visible: true, variant: 'success', title: confirmToggle.activa ? 'Mesa desactivada' : 'Mesa activada', message: upd.nombre });
       setConfirmToggle(null);
     } catch (e) {
@@ -142,7 +156,7 @@ export function useAdminMesas() {
     try {
       const created = await createMesa(supabase, { nombre: nombreNew });
       setCreateOpen(false); setNombreNew('');
-      setMesas((prev) => [created, ...prev]); setTotal((n) => n + 1);
+      setRevision(n => n + 1);
       setFeedback({ visible: true, variant: 'success', title: 'Mesa creada', message: created.nombre });
     } catch (e) { const msg = getErrorMessage(e); setFormError(msg); setFeedback({ visible: true, variant: 'error', title: 'Error al crear mesa', message: msg }); } finally { setSaving(false); }
   };
@@ -157,7 +171,7 @@ export function useAdminMesas() {
     setSaving(true); setFormError(null);
     try {
       const upd = await updateMesa(supabase, editMesa.id, { nombre: trimmed });
-      setMesas((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+      setRevision(n => n + 1);
       setEditMesa(null);
       setFeedback({ visible: true, variant: 'success', title: 'Mesa actualizada', message: upd.nombre });
     } catch (e) { const msg = getErrorMessage(e); setFormError(msg); setFeedback({ visible: true, variant: 'error', title: 'Error al actualizar', message: msg }); } finally { setSaving(false); }

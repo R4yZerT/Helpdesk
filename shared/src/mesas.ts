@@ -155,6 +155,10 @@ export async function asignarTecnicoAMesa(
   mesaId: number | null,
 ): Promise<void> {
   if (mesaId !== null && (!Number.isInteger(mesaId) || mesaId <= 0)) throw new Error('Mesa inválida');
-  const { error } = await (supabase.from('profiles') as any).update({ mesa_id: mesaId }).eq('id', tecnicoId).eq('rol', 'tecnico');
+  const { data, error } = await supabase.from('profiles').update({ mesa_id: mesaId })
+    .eq('id', tecnicoId).eq('rol', 'tecnico').select('id,mesa_id').maybeSingle();
   if (error) throw error;
+  if (!data || data.id !== tecnicoId || data.mesa_id !== mesaId) {
+    throw new Error('No se pudo confirmar la asignación. Actualiza el equipo y revisa los permisos.');
+  }
 }

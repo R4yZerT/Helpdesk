@@ -1,8 +1,9 @@
+import { exportResult } from './export-result.js';
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { describeUserChanges,explainUserError,formatRol,listMesas,listUsers,ROLES,setUserActivo,updateUser,validateCreateUser,validatePasswordSync,validateUpdateUser,type AdminUser,type CreateUserInput,type Mesa } from '../../index.js';
 import { useAppServices,type ExportTable } from '../services.js';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 20;
 
 export function useAdminUsuarios() {
   const { supabase, reportError, profile, exports: tableExports } = useAppServices();
@@ -53,7 +54,10 @@ export function useAdminUsuarios() {
     listMesas(supabase).then(setMesas).catch(() => {});
   }, []);
 
-  const fetchPage = useCallback(async (targetPage: number, opts: { reset?: boolean } = {}) => {
+  const [revision, setRevision] = useState(0);
+  const latestRequest = useRef(0);
+  const fetchPage = useCallback(async (targetPage: number) => {
+    const request = ++latestRequest.current;
     const first = targetPage === 0;
     if (first) setLoading(true); else setLoadingMore(true);
     setErrorMsg(null);
@@ -67,24 +71,31 @@ export function useAdminUsuarios() {
         page: targetPage + 1,
         pageSize: PAGE_SIZE,
       });
+      if (request !== latestRequest.current) return;
       setTotal(res.count);
-      setHasMore(res.data.length === PAGE_SIZE);
+      setHasMore((targetPage + 1) * PAGE_SIZE < res.count);
       setPage(targetPage);
-      setUsers((prev) => (opts.reset || first ? res.data : [...prev, ...res.data]));
+      setUsers((prev) => (first ? res.data : [...prev, ...res.data]));
     } catch (e) {
+      if (request !== latestRequest.current) return;
       const msg = explainUserError(e);
       setErrorMsg(msg);
       reportError(e, { flujo: 'admin-usuarios-list' });
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
-      setRefreshing(false);
+      if (request === latestRequest.current) {
+        setLoading(false);
+        setLoadingMore(false);
+        setRefreshing(false);
+      }
     }
   }, [qDebounced, rol, mesaId, activo, adminMesaId, isGeneralAdmin]);
 
-  useEffect(() => { fetchPage(0, { reset: true }); }, [fetchPage]);
+  useEffect(() => {
+    void fetchPage(0);
+    return () => { latestRequest.current++; };
+  }, [fetchPage, revision]);
 
-  const onRefresh = useCallback(() => { setRefreshing(true); fetchPage(0, { reset: true }); }, [fetchPage]);
+  const onRefresh = useCallback(() => { setRefreshing(true); fetchPage(0); }, [fetchPage]);
   const onEndReached = useCallback(() => {
     if (loadingMore || loading || !hasMore) return;
     fetchPage(page + 1);
@@ -93,8 +104,8 @@ export function useAdminUsuarios() {
   const hasActiveFilters = !!qDebounced || rol !== 'todos' || (isGeneralAdmin && mesaId !== 'todos') || activo !== 'todos';
   const clearFilters = () => { setQ(''); setRol('todos'); if (isGeneralAdmin) setMesaId('todos'); setActivo('todos'); };
 
-  // Export: CSV/PNG/PDF desde datos completos (no solo la página visible ni screenshots)
-  const fetchAllForExport = useCallback(async () => {
+  // Export: CSV/PNG/PDF desde la consulta filtrada (no solo la página visible ni screenshots)
+  const fetchForExport = useCallback(async () => {
     const effectiveMesaId = isGeneralAdmin ? ((mesaId === 'todos' ? 'todos' : Number(mesaId)) as never) : (adminMesaId as never);
     const res = await listUsers(supabase, {
       search: qDebounced || undefined,
@@ -104,7 +115,7 @@ export function useAdminUsuarios() {
       page: 1,
       pageSize: 1000,
     });
-    return res.data;
+    return res;
   }, [qDebounced, rol, mesaId, activo, adminMesaId, isGeneralAdmin]);
 
   const buildTable = useCallback((all: AdminUser[]): ExportTable => ({
@@ -116,25 +127,28 @@ export function useAdminUsuarios() {
 
   const onExportCsv = useCallback(async () => {
     try {
-      const table = buildTable(await fetchAllForExport());
+      const result = await fetchForExport();
+      const table = buildTable(result.data);
       const { count, ok } = await exportTableCsv('admin-usuarios', table);
-      setFeedback({ visible: true, variant: ok ? 'success' : 'info', title: ok ? 'CSV listo' : 'CSV generado', message: `Se generaron ${count} filas (dataset completo).` });
+      setFeedback({ visible: true, variant: ok ? 'success' : 'info', title: ok ? 'CSV listo' : 'CSV generado', message: exportResult(count, result.count) });
     } catch (e: unknown) { reportError(e, { flujo: 'admin-usuarios-export-csv' }); setFeedback({ visible: true, variant: 'error', title: 'Error al exportar CSV', message: explainUserError(e) }); }
-  }, [fetchAllForExport, buildTable]);
+  }, [fetchForExport, buildTable]);
   const onExportPng = useCallback(async () => {
     try {
-      const table = buildTable(await fetchAllForExport());
+      const result = await fetchForExport();
+      const table = buildTable(result.data);
       const { count } = await exportTablePng('admin-usuarios', table);
-      setFeedback({ visible: true, variant: 'success', title: 'PNG listo', message: `Se generaron ${count} filas (dataset completo).` });
+      setFeedback({ visible: true, variant: 'success', title: 'PNG listo', message: exportResult(count, result.count) });
     } catch (e: unknown) { reportError(e, { flujo: 'admin-usuarios-export-png' }); setFeedback({ visible: true, variant: 'error', title: 'Error al exportar PNG', message: explainUserError(e) }); }
-  }, [fetchAllForExport, buildTable]);
+  }, [fetchForExport, buildTable]);
   const onExportPdf = useCallback(async () => {
     try {
-      const table = buildTable(await fetchAllForExport());
+      const result = await fetchForExport();
+      const table = buildTable(result.data);
       const { count } = await exportTablePdf('admin-usuarios', table);
-      setFeedback({ visible: true, variant: 'success', title: 'PDF listo', message: `Se generaron ${count} filas (dataset completo).` });
+      setFeedback({ visible: true, variant: 'success', title: 'PDF listo', message: exportResult(count, result.count) });
     } catch (e: unknown) { reportError(e, { flujo: 'admin-usuarios-export-pdf' }); setFeedback({ visible: true, variant: 'error', title: 'Error al exportar PDF', message: explainUserError(e) }); }
-  }, [fetchAllForExport, buildTable]);
+  }, [fetchForExport, buildTable]);
 
   const toggleActivo = (u: AdminUser) => setConfirmToggle(u);
   const doToggleActivo = async () => {
@@ -142,7 +156,7 @@ export function useAdminUsuarios() {
     setToggleLoading(true);
     try {
       await setUserActivo(supabase, confirmToggle.id, !confirmToggle.activo);
-      setUsers((prev) => prev.map((x) => (x.id === confirmToggle.id ? { ...x, activo: !x.activo } : x)));
+      setRevision(n => n + 1);
       setFeedback({ visible: true, variant: 'success', title: confirmToggle.activo ? 'Usuario desactivado' : 'Usuario activado', message: `${confirmToggle.fullName} ahora está ${!confirmToggle.activo ? 'activo' : 'inactivo'}` });
       setConfirmToggle(null);
     } catch (e) {
@@ -201,7 +215,7 @@ export function useAdminUsuarios() {
     setFormError(null);
     try {
       await updateUser(supabase, editUser.id, pendingEdit as never);
-      setUsers((prev) => prev.map((x) => (x.id === editUser.id ? { ...x, fullName: formEdit.fullName.trim(), cedula: formEdit.cedula.trim(), email: formEdit.email.trim().toLowerCase(), rol: formEdit.rol as never, mesaId: formEdit.mesaId, activo: formEdit.activo } : x)));
+      setRevision(n => n + 1);
       setConfirmEdit(false);
       setPendingEdit(null);
       setEditUser(null);
@@ -240,7 +254,7 @@ export function useAdminUsuarios() {
       setShowCreateConfirm(false);
       setCreateOpen(false);
       setForm({ fullName: '', cedula: '', email: '', password: '', rol: 'usuario', mesaId: null });
-      fetchPage(0, { reset: true });
+      setRevision(n => n + 1);
       setFeedback({ visible: true, variant: 'success', title: 'Usuario creado', message: 'El usuario fue creado correctamente' });
     } catch (e) {
       const msg = explainUserError(e);

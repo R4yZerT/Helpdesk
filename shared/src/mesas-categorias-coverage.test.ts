@@ -33,6 +33,7 @@ function makeBuilder(result: { data: unknown; error: unknown; count?: number | n
   b.order = vi.fn(() => b);
   b.range = vi.fn(() => Promise.resolve(result));
   b.select = vi.fn(() => b);
+  b.maybeSingle = vi.fn(() => Promise.resolve(result));
   b.single = vi.fn(() => Promise.resolve(result));
   b.insert = vi.fn(() => b);
   b.update = vi.fn(() => b);
@@ -244,13 +245,14 @@ describe('mesas: técnicos', () => {
     expect(client.rpc).not.toHaveBeenCalled();
   });
 
-  it('asignarTecnicoAMesa ok con mesaId y con null', async () => {
-    await expect(
-      asignarTecnicoAMesa(fakeClient(makeBuilder({ data: null, error: null })) as never, 'u1', 4),
-    ).resolves.toBeUndefined();
-    await expect(
-      asignarTecnicoAMesa(fakeClient(makeBuilder({ data: null, error: null })) as never, 'u1', null),
-    ).resolves.toBeUndefined();
+  it.each([4, null])('confirma la mesa resultante %s al asignar o liberar', async mesaId => {
+    const client = fakeClient(makeBuilder({ data: { id: 'u1', mesa_id: mesaId }, error: null }));
+    await expect(asignarTecnicoAMesa(client, 'u1', mesaId)).resolves.toBeUndefined();
+  });
+
+  it.each([null, { id: 'u1', mesa_id: 2 }])('rechaza una asignación no confirmada (%j)', async data => {
+    const client = fakeClient(makeBuilder({ data, error: null }));
+    await expect(asignarTecnicoAMesa(client, 'u1', 4)).rejects.toThrow('No se pudo confirmar');
   });
 
   it('asignarTecnicoAMesa rechaza mesa inválida', async () => {

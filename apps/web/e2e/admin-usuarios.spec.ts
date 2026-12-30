@@ -13,12 +13,13 @@ test('admin lista usuarios y descarga CSV de tickets de su dependencia', async (
   await expect(page.getByLabel('Exportar CSV usuarios')).toBeVisible();
 
   await page.getByText('MESAS', { exact: true }).click();
-  await expect(page.getByText('Mesas', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
-  const busqueda = page.getByPlaceholder('Buscar por ticket (#, asunto)');
+  await expect(page.getByRole('heading', { name: 'Tickets de la dependencia', exact: true })).toBeVisible({ timeout: 20_000 });
+  const busqueda = page.getByRole('textbox', { name: 'Buscar solicitudes' });
   await expect(busqueda).toBeVisible();
   const dimensionesBusqueda = await busqueda.boundingBox();
   expect(dimensionesBusqueda?.height).toBeLessThan(80);
-  const exportarCsv = page.locator('[aria-label="Exportar CSV tickets de mi dependencia"]:visible');
+  await page.getByRole('button', { name: 'Exportar', exact: true }).click();
+  const exportarCsv = page.getByRole('button', { name: 'Exportar CSV', exact: true });
   await expect(exportarCsv).toBeVisible();
   const descarga = page.waitForEvent('download', { timeout: 10_000 }).catch(() => null);
   await exportarCsv.click();
