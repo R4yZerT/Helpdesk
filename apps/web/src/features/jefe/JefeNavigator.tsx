@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { Platform } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import type { NavigationProp } from '@react-navigation/native';
+import { StackActions, type NavigationProp } from '@react-navigation/native';
 import { theme, AppShell, APP_HEADER_OPTIONS, NotificationBell, IconLayers, IconPlus, IconTag, withScreenBoundary } from '@helpdesk/shared';
 import { DashboardScreen } from '../dashboard/DashboardScreen';
 import { AlertasIAScreen } from './AlertasIAScreen';
@@ -55,7 +55,13 @@ function JefeWebInner({ activeName, setActiveName, profile, signOut }: { activeN
   };
   const navigate = React.useCallback((name: keyof JefeStackParamList) => {
     if (activeName === name) return;
-    navRef.current?.navigate(name as never);
+    const nav = navRef.current;
+    if (!nav) return;
+    if (name === 'Dashboard' && nav.getState().routes[0]?.name === name) {
+      nav.dispatch(StackActions.popToTop());
+      return;
+    }
+    nav.navigate(name as never);
   }, [activeName]);
   const ic = (a: boolean) => (a ? theme.colors.primaryDark : theme.colors.muted);
   const onPerfil = React.useCallback(() => {

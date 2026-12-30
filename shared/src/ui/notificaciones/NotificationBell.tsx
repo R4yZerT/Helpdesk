@@ -13,12 +13,18 @@ export function NotificationBell({ client, onOpenTicket }: { client: SupabaseCli
   const [open, setOpen] = React.useState(false);
   const [items, setItems] = React.useState<Notificacion[]>([]);
 
+  const [unavailable, setUnavailable] = React.useState(false);
+  const [markFailed, setMarkFailed] = React.useState(false);
+  const latest = React.useRef(0);
   const refresh = React.useCallback(async () => {
+    const request = ++latest.current;
     try {
       const [c, list] = await Promise.all([countNoLeidas(client), listNotificaciones(client, { limit: 12 })]);
+      if (request !== latest.current) return;
+      setUnavailable(false);
       setCount(c);
       setItems(list);
-    } catch { /* sin notificaciones: la campana sigue disponible */ }
+    } catch { if (request === latest.current) setUnavailable(true); }
   }, [client]);
 
   React.useEffect(() => {
@@ -42,21 +48,25 @@ export function NotificationBell({ client, onOpenTicket }: { client: SupabaseCli
   };
 
   const onMarkOne = async (id: number) => {
-    await marcarLeida(client, id);
+    try { await marcarLeida(client, id); }
+    catch { setMarkFailed(true); return; }
+    setMarkFailed(false);
     setItems((prev) => prev.map((x) => (x.id === id ? { ...x, leida: true } : x)));
     setCount((c) => Math.max(0, c - 1));
   };
   const onMarkAll = async () => {
-    await marcarTodasLeidas(client);
+    try { await marcarTodasLeidas(client); }
+    catch { setMarkFailed(true); return; }
+    setMarkFailed(false);
     setItems((prev) => prev.map((x) => ({ ...x, leida: true })));
     setCount(0);
   };
 
   return (
     <View style={s.wrap}>
-      <Pressable onPress={onToggle} style={s.bell} accessibilityLabel={`Notificaciones ${count ? count + ' nuevas' : 'sin nuevas'}`} accessibilityRole="button">
+      <Pressable onPress={onToggle} style={s.bell} accessibilityLabel={`Notificaciones ${unavailable ? 'no disponibles' : count ? count + ' nuevas' : 'sin nuevas'}`} accessibilityRole="button">
         <IconBell size={17} color={count > 0 ? theme.colors.primary : theme.colors.textSoft} />
-        {count > 0 ? (
+        {!unavailable && count > 0 ? (
           <View style={s.badge}>
             <Text style={s.badgeText}>{count > 99 ? '99+' : String(count)}</Text>
           </View>
@@ -66,10 +76,15 @@ export function NotificationBell({ client, onOpenTicket }: { client: SupabaseCli
         <View style={s.dropdown}>
           <View style={s.head}>
             <Text style={s.headTitle}>Notificaciones</Text>
-            <Pressable onPress={onMarkAll} style={s.markAll}><Text style={s.markAllText}>Marcar todas leídas</Text></Pressable>
+            {!unavailable && <Pressable onPress={onMarkAll} style={s.markAll}><Text style={s.markAllText}>Marcar todas leídas</Text></Pressable>}
           </View>
           <ScrollView style={{ maxHeight: 320 }}>
-            {items.length === 0 ? (
+            {markFailed && <Text style={s.empty}>No se pudo actualizar la lectura.</Text>}
+            {unavailable ? (
+              <Pressable accessibilityRole="button" onPress={refresh}>
+                <Text style={s.empty}>Notificaciones no disponibles. Reintentar</Text>
+              </Pressable>
+            ) : items.length === 0 ? (
               <Text style={s.empty}>Sin notificaciones</Text>
             ) : (
               items.map((n) => (

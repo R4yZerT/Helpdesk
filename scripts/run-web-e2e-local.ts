@@ -38,13 +38,23 @@ async function run() {
 
   const requester = await createActor('solicitante', 'Solicitante E2E');
   const technician = await createActor('tecnico', 'Técnico E2E');
-  const { error: profileError } = await service.from('profiles')
-    .update({ rol: 'tecnico', mesa_id: mesa.id }).eq('id', technician.id).select('id').single();
-  if (profileError) throw new Error('No se pudo habilitar el técnico de la mesa de prueba.');
+  const manager = await createActor('jefe', 'Jefe E2E');
+  const admin = await createActor('admin', 'Administrador E2E');
+  const { data: other } = await service.from('mesas').select('id')
+    .neq('id', mesa.id).eq('activa', true).limit(1).single();
+  if (!other) throw new Error('Se requieren dos mesas activas.');
+  for (const [actor, rol, mesaId] of [
+    [technician, 'tecnico', mesa.id], [manager, 'jefe', mesa.id], [admin, 'administrador', other.id],
+  ] as const) {
+    const { error } = await service.from('profiles')
+      .update({ rol, mesa_id: mesaId }).eq('id', actor.id).select('id').single();
+    if (error) throw new Error(`No se pudo habilitar el rol local ${rol}.`);
+  }
 
   const result = spawnSync('pnpm', [
-    '--filter', 'web', 'test:e2e', '--project=chromium',
+    '--filter', 'web', 'test:e2e', '--project=chromium', '--workers=1',
     'login.spec.ts', 'auth-validacion.spec.ts', 'guardias.spec.ts', 'local-ticket-workflow.spec.ts', 'bandeja-filtros.spec.ts',
+    'dashboard.spec.ts', 'realtime-scope.spec.ts',
   ], {
     stdio: 'inherit',
     env: {
@@ -56,6 +66,12 @@ async function run() {
       EXPO_NO_TELEMETRY: '1',
       EXPO_OFFLINE: '1',
       E2E_LOCAL_SUPABASE: '1',
+      E2E_JEFE_USER: manager.email,
+      E2E_JEFE_PASS: manager.password,
+      E2E_ADMIN_USER: admin.email,
+      E2E_ADMIN_PASS: admin.password,
+      E2E_SCOPE_MESA: String(mesa.id),
+      E2E_SCOPE_OTHER: String(other.id),
       E2E_TEST_USER: requester.email,
       E2E_TEST_PASS: requester.password,
       E2E_TECNICO_USER: technician.email,

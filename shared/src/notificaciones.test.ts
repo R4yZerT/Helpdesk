@@ -42,7 +42,8 @@ describe('notificaciones lectura', () => {
 
 describe('notificaciones escritura', () => {
   it('marcarLeida y marcarTodasLeidas resuelven sin error', async () => {
-    await expect(marcarLeida(mockClient({}), 7)).resolves.toBeUndefined();
+    await expect(marcarLeida(mockClient({ data: [{ id: 7 }] }), 7)).resolves.toBeUndefined();
+    await expect(marcarLeida(mockClient({ data: [] }), 7)).rejects.toThrow('marcar');
     await expect(marcarTodasLeidas(mockClient({}))).resolves.toBeUndefined();
   });
   it('marcarLeida propaga error', async () => {

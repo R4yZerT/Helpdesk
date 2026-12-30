@@ -12,18 +12,18 @@ const HAY_CREDENCIALES = URL.startsWith('http') && KEY.length > 20;
 describe.skipIf(!HAY_CREDENCIALES)('realtime connect/disconnect', () => {
   it('suscribe y libera un canal sin colgar', async () => {
     const sb = createClient(URL, KEY);
-    const estado = await new Promise<string>((resolver) => {
-      const ch = sb.channel('smoke-h1-ciclo');
-      const fin = setTimeout(() => resolver('TIMEOUT'), 12000);
-      ch.subscribe((s) => {
-        if (s === 'SUBSCRIBED' || s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') {
-          clearTimeout(fin);
-          void sb.removeChannel(ch).catch(() => {});
-          resolver(s);
-        }
+    const ch = sb.channel('smoke-h1-ciclo');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const estado = await new Promise<string>((resolve) => {
+        timer = setTimeout(() => resolve('TIMEOUT'), 12000);
+        ch.subscribe(resolve);
       });
-    });
-    // Conectado o rechazado por RLS: ambos cierran el ciclo limpiamente
-    expect(['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED']).toContain(estado);
+      expect(['SUBSCRIBED', 'CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED']).toContain(estado);
+    } finally {
+      // removeChannel emite CLOSED. Invocarlo dentro del suscriptor reentraba en el cierre.
+      clearTimeout(timer);
+      await sb.removeChannel(ch);
+    }
   }, 20000);
 });

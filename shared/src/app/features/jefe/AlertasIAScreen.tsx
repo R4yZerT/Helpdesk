@@ -66,17 +66,17 @@ export function AlertasIAScreen() {
     >
       <View style={s.header}>
         <Text style={s.h1}>Alertas IA</Text>
-        <Pressable onPress={onGenerar} disabled={generando} style={[s.btnPrimary, generando && { opacity: 0.6 }]}>
+        <Pressable accessibilityRole="button" onPress={onGenerar} disabled={generando} style={[s.btnPrimary, generando && { opacity: 0.6 }]}>
           <Text style={s.btnPrimaryText}>{generando ? 'Generando…' : 'Generar alertas'}</Text>
         </Pressable>
       </View>
       <Text style={s.subtitle}>Anomalías, picos inusuales y tickets estancados (RF-21/RF-24).</Text>
       {error ? <Text style={s.error}>{error}</Text> : null}
-      <TimelineAlertas
+      {(!error || alertas.length > 0) && <TimelineAlertas
         alertas={alertas}
         onVista={(id) => onMarcar(id, 'vista')}
         onResuelta={(id) => onMarcar(id, 'resuelta')}
-      />
+      />}
     </ScrollView>
   );
 }
