@@ -330,8 +330,8 @@ select ok(
   'la asignación automática conserva el técnico asignado y el autor de la solicitud'
 );
 
--- Apply an authorized change of technician and mesa as an active administrator.
-update public.profiles p set rol = 'administrador'
+-- Cross-mesa administration requires a general administrator.
+update public.profiles p set rol = 'administrador', mesa_id = null
 from workflow_fixture f where p.id = f.other_user_id;
 select set_config('request.jwt.claim.sub', other_user_id::text, true),
        set_config('helpdesk.test.target_mesa', (

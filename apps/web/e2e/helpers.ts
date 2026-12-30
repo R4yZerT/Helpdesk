@@ -19,7 +19,7 @@ export async function loginComo(page: Page, user: string, pass: string): Promise
     page.getByLabel('Ingresar').waitFor({ state: 'hidden', timeout: 30_000 }),
     errorAutenticacion.waitFor({ state: 'visible', timeout: 30_000 }),
   ]);
-  if (await errorAutenticacion.isVisible()) {
+  if (await page.getByLabel('Ingresar').isVisible() && await errorAutenticacion.isVisible()) {
     throw new Error(`No se pudo iniciar sesión: ${await errorAutenticacion.innerText()}`);
   }
   const cerrarOnboarding = page.getByRole('button', { name: 'Omitir guía' });

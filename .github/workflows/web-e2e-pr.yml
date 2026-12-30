@@ -39,7 +39,7 @@ jobs:
       - name: Iniciar Supabase local
         run: |
           pnpm exec supabase start --yes \
-            --exclude realtime,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor \
+            --exclude imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor \
             > /dev/null
 
       - name: Probar sesión y ciclo de tickets en Chromium

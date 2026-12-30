@@ -349,8 +349,9 @@ export function estadoFrescuraPronostico(
 }
 
 export async function marcarAlertaIA(client: any, id: number, estado: 'vista' | 'resuelta'): Promise<void> {
-  const { error } = await client.from('alertas_ia').update({ estado }).eq('id', id);
+  const { data, error } = await client.from('alertas_ia').update({ estado }).eq('id', id).select('id');
   if (error) throw new Error(error.message);
+  if (data?.length !== 1) throw new Error('No se pudo actualizar la alerta. Actualiza la lista.');
 }
 
 export async function listAlertasIA(client: SupabaseClient, opts: { estado?: string } = {}): Promise<AlertaIA[]> {
@@ -358,8 +359,6 @@ export async function listAlertasIA(client: SupabaseClient, opts: { estado?: str
   if (opts.estado) q = q.eq('estado', opts.estado);
   const { data, error } = await q;
   if (error) {
-    // RLS puede bloquear si no es jefe/admin — devuelve vacío en lugar de romper dashboard
-    if (/row-level|policy/i.test(error.message)) return [];
     throw new Error(error.message);
   }
   return ((data ?? []) as any[]).map((r) => ({ id: r.id, tipo: r.tipo, mensaje: r.mensaje, severidad: r.severidad, estado: r.estado, creadoEn: r.creado_en, mesaId: r.mesa_id }));

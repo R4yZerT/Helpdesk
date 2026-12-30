@@ -231,14 +231,15 @@ describe('dashboard alertas IA', () => {
     const list = await listAlertasIA(mockClientFallback(rows), { estado: 'nueva' });
     expect(list).toEqual([{ id: 1, tipo: 'pico', mensaje: 'm', severidad: 'alta', estado: 'nueva', creadoEn: 'c', mesaId: 2 }]);
   });
-  it('listAlertasIA retorna [] ante bloqueo RLS y lanza ante otro error', async () => {
+  it('listAlertasIA propaga los errores de permisos y conexión', async () => {
     const rls = { rpc: async () => { throw new Error('x'); }, from: () => mockQuery({ error: { message: 'row-level security policy' } }) } as never;
-    expect(await listAlertasIA(rls, {})).toEqual([]);
+    await expect(listAlertasIA(rls, {})).rejects.toThrow('row-level');
     const otro = { rpc: async () => { throw new Error('x'); }, from: () => mockQuery({ error: { message: 'timeout' } }) } as never;
     await expect(listAlertasIA(otro, {})).rejects.toThrow('timeout');
   });
   it('marcarAlertaIA resuelve y propaga error', async () => {
-    await expect(marcarAlertaIA(mockClientFallback([]), 1, 'resuelta')).resolves.toBeUndefined();
+    await expect(marcarAlertaIA(mockClientFallback([{ id: 1 }]), 1, 'resuelta')).resolves.toBeUndefined();
+    await expect(marcarAlertaIA(mockClientFallback([]), 1, 'vista')).rejects.toThrow('actualizar');
     const malo = { from: () => mockQuery({ error: { message: 'nope' } }) } as never;
     await expect(marcarAlertaIA(malo, 1, 'vista')).rejects.toThrow('nope');
   });

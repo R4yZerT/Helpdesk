@@ -18,7 +18,7 @@ export function Sidebar({ items, footer, user, onLogout, onUserPress }: { items:
       </View>
       <View style={s.nav}>
         {items.map((it) => (
-          <Pressable key={it.id} onPress={it.onPress} style={[s.item, it.active && s.itemActive]}>
+          <Pressable key={it.id} accessibilityRole="button" accessibilityLabel={it.label} onPress={it.onPress} style={[s.item, it.active && s.itemActive]}>
             <View style={s.itemRow}>
               {it.icon ? <View style={s.itemIcon}>{it.icon}</View> : null}
               <Text style={[s.itemText, it.active && s.itemTextActive]}>{it.label}</Text>

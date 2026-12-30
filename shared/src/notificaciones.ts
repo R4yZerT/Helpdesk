@@ -28,8 +28,9 @@ export async function countNoLeidas(client: SupabaseClient):Promise<number>{
 }
 
 export async function marcarLeida(client: SupabaseClient, id:number):Promise<void>{
-  const {error}=await (client.from('notificaciones') as any).update({leida:true}).eq('id', id);
-  if(error) throw new Error(error.message);
+  const { data, error } = await client.from('notificaciones').update({ leida: true }).eq('id', id).select('id');
+  if (error) throw new Error(error.message);
+  if (data?.length !== 1) throw new Error('No se pudo marcar la notificación.');
 }
 export async function marcarTodasLeidas(client: SupabaseClient):Promise<void>{
   const {error}=await (client.from('notificaciones') as any).update({leida:true}).eq('leida', false);

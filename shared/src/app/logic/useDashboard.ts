@@ -30,7 +30,7 @@ export function useDashboard(analysisOpen: boolean) {
   const [range, setRange] = React.useState<FilterRange>('30d');
   const [customDesde, setCustomDesde] = React.useState('');
   const [customHasta, setCustomHasta] = React.useState('');
-  const fixedMesaId = profile?.rol === 'administrador' ? profile.mesa_id : null;
+  const fixedMesaId = profile?.mesa_id ?? null;
   const [mesaId, setMesaId] = React.useState<number | ''>('');
   const [mesas, setMesas] = React.useState<Mesa[]>([]);
   const [categorias, setCategorias] = React.useState<{ id: number; nombre: string }[]>([]);

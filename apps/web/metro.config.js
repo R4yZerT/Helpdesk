@@ -25,4 +25,9 @@ config.resolver.blockList = [
 // Deshabilita package exports para que @helpdesk/shared resuelva via "main" (dist/index.js)
 config.resolver.unstable_enablePackageExports = false;
 
+config.transformer.assetPlugins = [
+  ...(config.transformer.assetPlugins ?? []),
+  require.resolve('./asset-paths'),
+];
+
 module.exports = config;
