@@ -1,8 +1,10 @@
 // AdminNavigator móvil — Tabs: Admin · Dashboard · Mesas · Perfil
 // Paridad con apps/web AdminNavigator; en móvil se usa tab bar nativa + campana RF-23.
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { IconGrid, IconSettings, IconUser, withScreenBoundary } from '@helpdesk/shared';
+import { Pressable, Text, View } from 'react-native';
+import { useAuth } from '../../context/AuthContext';
+import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
+import { IconGrid, IconSettings, IconUser, theme, withScreenBoundary } from '@helpdesk/shared';
 import { AdminUsuariosScreen } from './AdminUsuariosScreen';
 import { AdminMesaTicketsScreen } from './AdminMesaTicketsScreen';
 import { AdminMesasScreen } from './AdminMesasScreen';
@@ -27,10 +29,31 @@ const CategoriasAislada = withScreenBoundary(AdminCategoriasScreen, { titulo: 'L
 const DetalleAislado = withScreenBoundary(DetalleTecnicoScreen, { titulo: 'El detalle no pudo cargarse', onError: (e) => reportError(e, { flujo: 'admin-detalle' }) });
 const PerfilAislado = withScreenBoundary(PerfilScreen, { titulo: 'El perfil no pudo cargarse', onError: (e) => reportError(e, { flujo: 'admin-perfil' }) });
 
+function AdminUsersHome({ navigation }: NativeStackScreenProps<AdminStackParamList, 'Usuarios'>) {
+  const { profile } = useAuth();
+  return (
+    <View style={{ flex: 1 }}>
+      {profile?.rol === 'administrador' && profile.mesa_id == null ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', backgroundColor: theme.colors.surface }}>
+          {(['Mesas', 'Categorias'] as const).map(route => (
+            <Pressable key={route} accessibilityRole="button" onPress={() => navigation.navigate(route)}
+              style={{ minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' }}>
+              <Text style={{ color: theme.colors.primaryDark, fontWeight: '600' }}>
+                {route === 'Mesas' ? 'Dependencias' : 'Categorías'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      <UsuariosAislada />
+    </View>
+  );
+}
+
 function AdminMainStack() {
   return (
     <Stack.Navigator screenOptions={screenOpts}>
-      <Stack.Screen name="Usuarios" options={{ title: 'Usuarios' }} component={UsuariosAislada} />
+      <Stack.Screen name="Usuarios" options={{ title: 'Usuarios' }} component={AdminUsersHome} />
       <Stack.Screen name="MesaTickets" options={{ title: 'Tickets de mi dependencia' }} component={MesaTicketsAislada} />
       <Stack.Screen name="Mesas" options={{ title: 'Dependencias' }} component={MesasAislada} />
       <Stack.Screen name="Categorias" options={{ title: 'Categorías' }} component={CategoriasAislada} />

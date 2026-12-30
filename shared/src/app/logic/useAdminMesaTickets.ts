@@ -1,3 +1,4 @@
+import { exportResult } from './export-result.js';
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { ejecutarBulk,fetchCategorias,fetchTecnicoNombres,formatEstado,formatPrioridad,listMyTickets,type BulkAccion,type BulkResultado,type EstadoTicket,type TicketCategoria,type PrioridadTicket,type Ticket } from '../../index.js';
 import { useAppServices,type ExportTable } from '../services.js';
@@ -115,8 +116,8 @@ export function useAdminMesaTickets() {
 
   // Exportación desde datos completos (no solo la página visible ni screenshots).
   // listMyTickets limita pageSize a 50 → se itera por páginas con los mismos filtros.
-  const fetchAllForExport = useCallback(async (): Promise<Ticket[]> => {
-    if (mesaId == null) return [];
+  const fetchForExport = useCallback(async () => {
+    if (mesaId == null) return { all: [], nombres: tecnicoNombres };
     let tecnicoIdParam: string | null | undefined = undefined;
     if (tecnicoFilter) {
       tecnicoIdParam = tecnicoFilter === '__unassigned' ? null : tecnicoFilter;
@@ -136,10 +137,10 @@ export function useAdminMesaTickets() {
       try {
         const map = await fetchTecnicoNombres(supabase as never, missing);
         if (Object.keys(map).length > 0) setTecnicoNombres((prev) => ({ ...prev, ...map }));
-        for (const [k, v] of Object.entries(map)) tecnicoNombres[k] = v;
+        return { all, nombres: { ...tecnicoNombres, ...map } };
       } catch { /* ignorado: no bloquea el flujo */ }
     }
-    return all;
+    return { all, nombres: tecnicoNombres };
   }, [supabase, mesaId, qDeb, tecnicoFilter, asignacionFilter, prioridadFilter, estado, categoriaId, desde, hasta, tecnicoNombres]);
 
   const buildTable = useCallback((all: Ticket[], nombres: Record<string, string>): ExportTable => ({
@@ -151,25 +152,28 @@ export function useAdminMesaTickets() {
 
   const onExportCsv = useCallback(async () => {
     try {
-      const table = buildTable(await fetchAllForExport(), tecnicoNombres);
+      const { all, nombres } = await fetchForExport();
+      const table = buildTable(all, nombres);
       const { count, ok } = await exportTableCsv('admin-mesa-tickets', table);
-      setFeedback({ visible: true, variant: ok ? 'success' : 'info', title: ok ? 'CSV listo' : 'CSV generado', message: `Se generaron ${count} filas (dataset completo).` });
+      setFeedback({ visible: true, variant: ok ? 'success' : 'info', title: ok ? 'CSV listo' : 'CSV generado', message: exportResult(count, table.rows.length) });
     } catch (e: unknown) { reportError(e, { flujo: 'admin-mesa-export-csv' }); setFeedback({ visible:true, variant:'error', title:'Error al exportar CSV', message:getErrorMessage(e) }); }
-  }, [fetchAllForExport, buildTable, tecnicoNombres]);
+  }, [fetchForExport, buildTable]);
   const onExportPng = useCallback(async () => {
     try {
-      const table = buildTable(await fetchAllForExport(), tecnicoNombres);
+      const { all, nombres } = await fetchForExport();
+      const table = buildTable(all, nombres);
       const { count } = await exportTablePng('admin-mesa-tickets', table);
-      setFeedback({ visible:true, variant:'success', title:'PNG listo', message:`Se generaron ${count} filas (dataset completo).` });
+      setFeedback({ visible:true, variant:'success', title:'PNG listo', message:exportResult(count, table.rows.length) });
     } catch (e: unknown) { reportError(e, { flujo: 'admin-mesa-export-png' }); setFeedback({ visible:true, variant:'error', title:'Error al exportar PNG', message:getErrorMessage(e) }); }
-  }, [fetchAllForExport, buildTable, tecnicoNombres]);
+  }, [fetchForExport, buildTable]);
   const onExportPdf = useCallback(async () => {
     try {
-      const table = buildTable(await fetchAllForExport(), tecnicoNombres);
+      const { all, nombres } = await fetchForExport();
+      const table = buildTable(all, nombres);
       const { count } = await exportTablePdf('admin-mesa-tickets', table);
-      setFeedback({ visible:true, variant:'success', title:'PDF listo', message:`Se generaron ${count} filas (dataset completo).` });
+      setFeedback({ visible:true, variant:'success', title:'PDF listo', message:exportResult(count, table.rows.length) });
     } catch (e: unknown) { reportError(e, { flujo: 'admin-mesa-export-pdf' }); setFeedback({ visible:true, variant:'error', title:'Error al exportar PDF', message:getErrorMessage(e) }); }
-  }, [fetchAllForExport, buildTable, tecnicoNombres]);
+  }, [fetchForExport, buildTable]);
   // La asignación se hace desde el detalle del ticket, no desde esta lista
 
   return {

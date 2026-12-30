@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Card, formatFechaHora, formatPrioridad, formatSlaRestante, getSlaEstado,
-  getSlaMinutosRestantes, getSlaVencimiento, slaEstadoLabel, theme,
+  getSlaMinutosRestantes, getSlaProgreso, getSlaVencimiento, slaEstadoLabel, theme,
   type Ticket,
 } from '../../../../index.js';
 
@@ -32,6 +32,10 @@ export function TicketSummary({ ticket, mesa, categoria, tecnico, compact = fals
     sla = ticket.fechaResolucion ? slaEstadoLabel(status) : 'Plazo finalizado';
   } else if (status === 'por_vencer' || status === 'vencido') {
     sla = status === 'vencido' ? formatSlaRestante(remaining) : remaining <= 0 ? 'Vence en menos de 1 min' : `Vence en ${formatSlaRestante(remaining).replace(/ restantes$/, '')}`;
+  }
+  if (status !== 'cumplido' && status !== 'vencido_tarde') {
+    const progress = getSlaProgreso(ticket.creadoEn, deadline);
+    if (Number.isFinite(progress)) sla += ` · ${Math.floor(Math.min(100, progress))}% del plazo consumido`;
   }
   const urgent = ticket.prioridad === 'alta' || ticket.prioridad === 'critica';
   return (

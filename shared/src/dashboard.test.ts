@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   getKPIs,
+  getPicosPrediccion,
   getDashboardSnapshot,
   fetchTicketsFiltrados,
   getStatsPorEstado,
@@ -204,6 +205,18 @@ describe('exportación del dashboard', () => {
     );
     expect(result.map((ticket) => ticket.numero)).toEqual([1]);
   });
+});
+
+it('RF-19 calcula el promedio semanal con el intervalo filtrado, no con el valor por defecto', async () => {
+  const client = mockClientFallback([5, 12].map(day => ({
+    creado_en: new Date(2026, 0, day, 10).toISOString(), mesa_id: 23,
+  })));
+  const desde = new Date(2026, 0, 5).toISOString();
+  const picos = (days: number) => getPicosPrediccion(client, {
+    desde, hasta: new Date(Date.parse(desde) + days * 86400000 - 1).toISOString(), dias: 30,
+  });
+  expect((await picos(7))[0].avgCnt).toBe(1);
+  expect((await picos(14))[0].avgCnt).toBe(1);
 });
 
 describe('dashboard carga horaria', () => {

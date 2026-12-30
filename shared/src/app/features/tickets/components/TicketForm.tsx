@@ -1,7 +1,8 @@
 // RF-06 — Formulario compartido de una solicitud.
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { CreateTicketInput, Mesa, PrediccionCategoria, TicketCategoria } from '../../../../index.js';
-import { FilterDropdown, formatPrioridad, resolverMesaId, theme } from '../../../../index.js';
+import { FilterDropdown, formatPrioridad, theme } from '../../../../index.js';
+import { categoriesForMesa, selectTicketMesa } from '../../../logic/ticket-category-selection.js';
 
 type Props = {
   isWide: boolean;
@@ -23,12 +24,13 @@ export function TicketForm({
   onChange, onTouched, onSelectCategoria, onApplySugerencia,
 }: Props) {
   const mesaOptions = mesas.map(({ id, nombre }) => ({ value: id, label: nombre }));
-  const categoriaOptions = form.mesaId == null
-    ? []
-    : categorias.filter(c => resolverMesaId(c.dominio, mesas) === form.mesaId)
-      .map(c => ({ value: c.id, label: c.subcategoria }));
+  const categoriaOptions = categoriesForMesa(form.mesaId, categorias, mesas)
+    .map(c => ({ value: c.id, label: c.subcategoria }));
   const suggestedCategory = categorias.find(c => c.id === sugerencia?.categoriaId);
   const suggestedMesa = mesas.find(m => m.id === sugerencia?.mesaId);
+  const source = sugerencia?.fuente === 'beto' ? 'modelo BETO' : 'reglas locales';
+  const confidence = sugerencia && sugerencia.confianza >= 0 && sugerencia.confianza <= 1
+    ? ` · ${Math.round(sugerencia.confianza * 100)}% de confianza` : '';
   const suggestionApplied = sugerencia != null && form.categoriaId === sugerencia.categoriaId
     && form.mesaId === sugerencia.mesaId && form.prioridad === sugerencia.prioridad;
   const suggestionChanges = sugerencia
@@ -84,8 +86,7 @@ export function TicketForm({
             placeholder="Seleccionar"
             onSelect={value => {
               const mesaId = value === '' ? null : Number(value);
-              const keepsCategory = mesaId != null && mesaId === form.mesaId;
-              onChange({ ...form, mesaId, categoriaId: keepsCategory ? form.categoriaId : 0 });
+              onChange(selectTicketMesa(form, mesaId));
               onTouched({ ...touched, mesaId: true });
             }}
           />
@@ -113,10 +114,10 @@ export function TicketForm({
       {iaLoading ? (
         <Text accessibilityLiveRegion="polite" style={s.hint} testID="ticket-create-suggestion">Buscando una clasificación…</Text>
       ) : suggestionApplied ? (
-        <Text accessibilityLiveRegion="polite" style={s.hint} testID="ticket-create-suggestion">Clasificación sugerida por IA</Text>
+        <Text accessibilityLiveRegion="polite" style={s.hint} testID="ticket-create-suggestion">Clasificación sugerida · {source}{confidence}</Text>
       ) : suggestedCategory && suggestedMesa && suggestionChanges ? (
         <View style={s.suggestion} testID="ticket-create-suggestion">
-          <Text style={[s.hint, s.column]}>Sugerencia de IA · {suggestionChanges}</Text>
+          <Text accessibilityLiveRegion="polite" style={[s.hint, s.column]}>Sugerencia · {source}{confidence} · {suggestionChanges}</Text>
           <Pressable onPress={onApplySugerencia} accessibilityRole="button" style={s.apply}>
             <Text style={s.link}>Aplicar sugerencia</Text>
           </Pressable>

@@ -2,7 +2,7 @@ import { useAppServices } from '../../services.js';
 // Técnicos asignados por dependencia (web)
 // Modal reutilizable: lista técnicos de la mesa, asigna/libera. Paridad con mobile.
 // RLS: mesa:write (solo administrador).
-import { useCallback,useEffect,useState } from 'react';
+import { useCallback,useEffect,useRef,useState } from 'react';
 import { ActivityIndicator,FlatList,Modal,Pressable,StyleSheet,Text,View } from 'react-native';
 import {
 asignarTecnicoAMesa,
@@ -18,7 +18,6 @@ function errMsg(e: unknown): string {
 
 export function MesaEquipoModal({ mesa, onClose }: {
   mesa: Mesa | null;
-  mesas: Mesa[];
   onClose: () => void;
 }) {
   const { supabase } = useAppServices();
@@ -29,27 +28,38 @@ export function MesaEquipoModal({ mesa, onClose }: {
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ title: string; message?: string } | null>(null);
 
+  const latest = useRef(0);
   const load = useCallback(async () => {
     if (!mesa) return;
+    const request = ++latest.current;
     setLoading(true);
     setError(null);
+    setTecnicos([]);
+    setCandidatos([]);
     try {
-      const t = await listTecnicosPorMesa(supabase, mesa.id);
-      setTecnicos(t);
-      // Candidatos a asignar: técnicos activos de cualquier mesa (o sin mesa)
-      const res = await listUsers(supabase, { rol: 'tecnico', activo: true, page: 1, pageSize: 100 });
-      setCandidatos(res.data.map((u) => ({
-        value: u.id,
-        label: `${u.fullName}${u.mesaNombre ? ` · ${u.mesaNombre}` : ' · sin mesa'}`,
-      })));
+      const team = await listTecnicosPorMesa(supabase, mesa.id);
+      const options: { value: string; label: string }[] = [];
+      for (let page = 1; request === latest.current; page++) {
+        const res = await listUsers(supabase, { rol: 'tecnico', activo: true, page, pageSize: 100 });
+        for (const user of res.data) {
+          options.push({ value: user.id, label: `${user.fullName} · ${user.mesaNombre ?? 'sin mesa'}` });
+        }
+        if (options.length >= res.count || !res.data.length) break;
+      }
+      if (request !== latest.current) return;
+      setTecnicos(team);
+      setCandidatos(options);
     } catch (e) {
-      setError(errMsg(e));
+      if (request === latest.current) setError(errMsg(e));
     } finally {
-      setLoading(false);
+      if (request === latest.current) setLoading(false);
     }
-  }, [mesa]);
+  }, [mesa, supabase]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return () => { latest.current++; };
+  }, [load]);
 
   const onAsignar = async (tecnicoId: string) => {
     if (!mesa) return;
@@ -57,7 +67,7 @@ export function MesaEquipoModal({ mesa, onClose }: {
     try {
       await asignarTecnicoAMesa(supabase, tecnicoId, mesa.id);
       setFeedback({ title: 'Técnico asignado', message: `Asignado a ${mesa.nombre}` });
-      load();
+      void load();
     } catch (e) {
       setError(errMsg(e));
     } finally {
@@ -69,7 +79,7 @@ export function MesaEquipoModal({ mesa, onClose }: {
     setSaving(true);
     try {
       await asignarTecnicoAMesa(supabase, t.id, null);
-      setTecnicos((prev) => prev.filter((x) => x.id !== t.id));
+      void load();
       setFeedback({ title: 'Técnico liberado', message: `${t.fullName} quedó sin mesa asignada` });
     } catch (e) {
       setError(errMsg(e));
@@ -78,7 +88,8 @@ export function MesaEquipoModal({ mesa, onClose }: {
     }
   };
 
-  const disponibles = candidatos.filter((c) => !tecnicos.some((t) => t.id === c.value)).slice(0, 8);
+  const assigned = new Set(tecnicos.map(t => t.id));
+  const disponibles = candidatos.filter(c => !assigned.has(c.value));
 
   return (
     <Modal visible={!!mesa} transparent animationType="fade" onRequestClose={onClose}>

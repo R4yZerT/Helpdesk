@@ -1,53 +1,45 @@
 # HelpDesk
 
-Mesa de ayuda interna con solicitudes, asignación técnica, seguimiento, administración, tablero y clasificación asistida por IA. Aplicación multiplataforma con Expo, React Native y Supabase.
+Mesa de ayuda interna con solicitudes, asignación técnica, seguimiento, administración, tablero y clasificación asistida por IA. Monorepo Expo, React Native y Supabase.
+
+## Por dónde empezar
+
+Lee el [índice de documentación](documentation/README.md), la [arquitectura](documentation/arquitectura.md) y la [guía de operación](documentation/operaciones.md). Los requisitos se conservan en el [documento de requisitos](documentation/documento-requisitos.md).
 
 ## Inicio rápido
 
-Requiere Node.js 22 o superior, pnpm 9 y Supabase de desarrollo. Para Docker y ML consulta las guías enlazadas.
+Requiere Node.js 22 o superior, pnpm 9 y un Supabase de desarrollo. Configura `.env` a partir de `.env.example` con la URL y la clave pública del entorno de desarrollo.
 
 ```bash
 pnpm install --frozen-lockfile
-cp .env.example .env
-# Configura la URL y la clave pública de Supabase en .env
 pnpm --filter @helpdesk/shared build
 pnpm web
 # O para móvil
 pnpm mobile
 ```
 
-Los comandos de inicio compilan `shared`. Para recompilarlo al editarlo ejecuta `pnpm --filter @helpdesk/shared exec tsc -p tsconfig.build.json --watch` en otra terminal.
+Los comandos de inicio compilan `shared`. Para recompilarlo al editarlo ejecuta en otra terminal
 
-## Estructura
+```bash
+pnpm --filter @helpdesk/shared exec tsc -p tsconfig.build.json --watch
+```
 
-| Ruta | Contenido |
-|---|---|
-| `apps/web` y `apps/mobile` | Entradas, navegación y adaptadores de plataforma |
-| `shared/src/app/features` | Vistas compartidas |
-| `shared/src/app/logic` | Hooks de negocio y estado |
-| `shared/src/app/data` y `shared/src` | Acceso a datos, contratos y validaciones |
-| `shared/src/ui` | Componentes visuales y temas |
-| `supabase` | Migraciones, funciones y pruebas |
-| `ml` | Clasificador BETO, entrenamiento y pronóstico |
-
-## Documentación
-
-- [Arquitectura y flujo de tickets](documentation/arquitectura.md)
-- [Operación, despliegue y pruebas](documentation/operaciones.md)
-- [Paridad web y móvil](documentation/paridad-web-movil.md)
-- [Requisitos](documentation/documento-requisitos.md) y [sistema de diseño](documentation/design-system.md)
-- [Supabase](supabase/README.md) y [runbook del ciclo de tickets](documentation/runbook-supabase-ciclo-tickets.md)
-- [Modelos de IA](documentation/modelos-ia.md), [reentrenamiento](documentation/reentrenamiento-ia.md) y [ML](ml/README.md)
-- [Push](documentation/runbook-push.md) y [Jenkins](docs/jenkins-setup.md)
-- [Web y E2E](apps/web/README.md) y [móvil](apps/mobile/README.md)
-- [Auditoría técnica histórica](documentation/auditoria-tecnica-integral.md)
-
-## Verificación
+## Verificación local sin servicios
 
 ```bash
 pnpm --filter @helpdesk/shared build
 pnpm typecheck
-pnpm test
+pnpm lint
+EXPO_PUBLIC_SUPABASE_URL= EXPO_PUBLIC_SUPABASE_ANON_KEY= pnpm test
 ```
 
-Consulta la guía de operación para pruebas de integración y despliegue. Los E2E autenticados requieren cuentas de prueba y pueden modificar datos.
+Los E2E autenticados pueden escribir datos. Consulta la [guía de operación](documentation/operaciones.md) para usar una instancia local desechable y las instrucciones de compilación.
+
+## Dónde cambiar algo
+
+- Vistas comunes en `shared/src/app/features` y coordinación de interfaz en `shared/src/app/logic`.
+- Validaciones de tickets en `shared/src/tickets.ts`, selección de mesa y categoría en [ticket-category-selection.ts](shared/src/app/logic/ticket-category-selection.ts) y prioridad por categoría en `shared/src/ia.ts` y `shared/src/types.ts`.
+- Consultas y RPC en `shared/src` y `shared/src/app/data`. Las reglas de autorización y transiciones se aplican también en PostgreSQL mediante `supabase/migrations`.
+- Entradas, navegación y adaptadores de plataforma en `apps/web` y `apps/mobile`.
+
+Consulta [la arquitectura](documentation/arquitectura.md) para seguir el flujo de alta y [el índice](documentation/README.md) para identificar guías e informes históricos.

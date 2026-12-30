@@ -1,3 +1,4 @@
+import { exportResult } from './export-result.js';
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { createCategoria,formatDominio,listCategoriasPaginated,setCategoriaActiva,updateCategoria,validateCreateCategoria,validateUpdateCategoria,type DominioCategoria,type TicketCategoria } from '../../index.js';
 import { useAppServices,type ExportTable } from '../services.js';
@@ -50,7 +51,10 @@ export function useAdminCategorias() {
   }, [q]);
 
   const effectiveDominio = (isGeneralAdmin ? dominio : (dominioForMesa ?? 'tic')) as DominioCategoria | 'todos';
-  const fetchPage = useCallback(async (targetPage: number, opts: { reset?: boolean } = {}) => {
+  const [revision, setRevision] = useState(0);
+  const latestRequest = useRef(0);
+  const fetchPage = useCallback(async (targetPage: number) => {
+    const request = ++latestRequest.current;
     const first = targetPage === 0;
     if (first) setLoading(true); else setLoadingMore(true);
     setErrorMsg(null);
@@ -62,21 +66,31 @@ export function useAdminCategorias() {
         page: targetPage + 1,
         pageSize: PAGE_SIZE,
       });
+      if (request !== latestRequest.current) return;
       setTotal(res.count);
-      setHasMore(res.data.length === PAGE_SIZE);
+      setHasMore((targetPage + 1) * PAGE_SIZE < res.count);
       setPage(targetPage);
-      setRows((prev) => (opts.reset || first ? res.data : [...prev, ...res.data]));
-    } catch (e) { setErrorMsg(e instanceof Error ? e.message : String(e)); }
-    finally { setLoading(false); setLoadingMore(false); setRefreshing(false); }
+      setRows((prev) => (first ? res.data : [...prev, ...res.data]));
+    } catch (e) {
+      if (request !== latestRequest.current) return;
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (request === latestRequest.current) {
+        setLoading(false); setLoadingMore(false); setRefreshing(false);
+      }
+    }
   }, [qDeb, effectiveDominio, activa]);
 
-  useEffect(() => { fetchPage(0, { reset: true }); }, [fetchPage]);
-  const onRefresh = useCallback(() => { setRefreshing(true); fetchPage(0, { reset: true }); }, [fetchPage]);
+  useEffect(() => {
+    void fetchPage(0);
+    return () => { latestRequest.current++; };
+  }, [fetchPage, revision]);
+  const onRefresh = useCallback(() => { setRefreshing(true); fetchPage(0); }, [fetchPage]);
   const onEndReached = useCallback(() => { if (loadingMore || loading || !hasMore) return; fetchPage(page + 1); }, [loadingMore, loading, hasMore, page, fetchPage]);
   const hasFilters = !!qDeb || effectiveDominio !== 'todos' || activa !== 'todos';
   const clearFilters = () => { setQ(''); if (isGeneralAdmin) setDominio('todos'); setActiva('todos'); };
-  // Exportación desde datos completos (no solo la página visible ni screenshots)
-  const fetchAllForExport = useCallback(async () => {
+  // Exportación desde la consulta filtrada (no solo la página visible ni screenshots)
+  const fetchForExport = useCallback(async () => {
     const res = await listCategoriasPaginated(supabase, {
       search: qDeb || undefined,
       dominio: effectiveDominio as never,
@@ -84,7 +98,7 @@ export function useAdminCategorias() {
       page: 1,
       pageSize: 1000,
     });
-    return res.data;
+    return res;
   }, [qDeb, effectiveDominio, activa]);
 
   const buildTable = useCallback((all: TicketCategoria[]): ExportTable => ({
@@ -96,31 +110,34 @@ export function useAdminCategorias() {
 
   const onExportCsv = useCallback(async () => {
     try {
-      const table = buildTable(await fetchAllForExport());
+      const result = await fetchForExport();
+      const table = buildTable(result.data);
       const { count, ok } = await exportTableCsv('admin-categorias', table);
-      setFeedback({ visible: true, variant: ok ? 'success' : 'info', title: ok ? 'CSV listo' : 'CSV generado', message: `Se generaron ${count} filas (dataset completo).` });
+      setFeedback({ visible: true, variant: ok ? 'success' : 'info', title: ok ? 'CSV listo' : 'CSV generado', message: exportResult(count, result.count) });
     } catch (e: unknown) { reportError(e, { flujo: 'admin-categorias-export-csv' }); setFeedback({ visible: true, variant: 'error', title: 'Error al exportar CSV', message: e instanceof Error ? e.message : 'Error al exportar CSV' }); }
-  }, [fetchAllForExport, buildTable]);
+  }, [fetchForExport, buildTable]);
   const onExportPng = useCallback(async () => {
     try {
-      const table = buildTable(await fetchAllForExport());
+      const result = await fetchForExport();
+      const table = buildTable(result.data);
       const { count } = await exportTablePng('admin-categorias', table);
-      setFeedback({ visible: true, variant: 'success', title: 'PNG listo', message: `Se generaron ${count} filas (dataset completo).` });
+      setFeedback({ visible: true, variant: 'success', title: 'PNG listo', message: exportResult(count, result.count) });
     } catch (e: unknown) { reportError(e, { flujo: 'admin-categorias-export-png' }); setFeedback({ visible: true, variant: 'error', title: 'Error al exportar PNG', message: e instanceof Error ? e.message : 'Error al exportar PNG' }); }
-  }, [fetchAllForExport, buildTable]);
+  }, [fetchForExport, buildTable]);
   const onExportPdf = useCallback(async () => {
     try {
-      const table = buildTable(await fetchAllForExport());
+      const result = await fetchForExport();
+      const table = buildTable(result.data);
       const { count } = await exportTablePdf('admin-categorias', table);
-      setFeedback({ visible: true, variant: 'success', title: 'PDF listo', message: `Se generaron ${count} filas (dataset completo).` });
+      setFeedback({ visible: true, variant: 'success', title: 'PDF listo', message: exportResult(count, result.count) });
     } catch (e: unknown) { reportError(e, { flujo: 'admin-categorias-export-pdf' }); setFeedback({ visible: true, variant: 'error', title: 'Error al exportar PDF', message: e instanceof Error ? e.message : 'Error al exportar PDF' }); }
-  }, [fetchAllForExport, buildTable]);
+  }, [fetchForExport, buildTable]);
 
   const toggleActiva = (r: TicketCategoria) => setConfirmToggle(r);
   const doToggleActiva = async () => {
     if (!confirmToggle) return;
     setToggleLoading(true);
-    try { const upd = await setCategoriaActiva(supabase, confirmToggle.id, !confirmToggle.activa); setRows((prev) => prev.map((x) => x.id === confirmToggle.id ? upd : x)); setFeedback({ visible: true, variant: 'success', title: confirmToggle.activa ? 'Categoría desactivada' : 'Categoría activada', message: upd.subcategoria }); setConfirmToggle(null); }
+    try { const upd = await setCategoriaActiva(supabase, confirmToggle.id, !confirmToggle.activa); setRevision(n => n + 1); setFeedback({ visible: true, variant: 'success', title: confirmToggle.activa ? 'Categoría desactivada' : 'Categoría activada', message: upd.subcategoria }); setConfirmToggle(null); }
     catch (e) { const msg = e instanceof Error ? e.message : String(e); setErrorMsg(msg); setFeedback({ visible: true, variant: 'error', title: 'Error al cambiar estado', message: msg }); }
     finally { setToggleLoading(false); }
   };
@@ -133,7 +150,7 @@ export function useAdminCategorias() {
     try {
       const created = await createCategoria(supabase, { dominio: formDominio, subcategoria: formSub, orden });
       setCreateOpen(false); setFormSub(''); setFormOrden('0');
-      setRows((prev) => [created, ...prev]); setTotal((n) => n + 1);
+      setRevision(n => n + 1);
       setFeedback({ visible: true, variant: 'success', title: 'Categoría creada', message: created.subcategoria });
     } catch (e) { const msg = e instanceof Error ? e.message : String(e); setFormError(msg); setFeedback({ visible: true, variant: 'error', title: 'Error al crear categoría', message: msg }); } finally { setSaving(false); }
   };
@@ -152,7 +169,7 @@ export function useAdminCategorias() {
     setSaving(true); setFormError(null);
     try {
       const upd = await updateCategoria(supabase, editRow.id, patch as never);
-      setRows((prev) => prev.map((x) => x.id === upd.id ? upd : x));
+      setRevision(n => n + 1);
       setEditRow(null);
       setFeedback({ visible: true, variant: 'success', title: 'Categoría actualizada', message: upd.subcategoria });
     } catch (e) { const msg = e instanceof Error ? e.message : String(e); setFormError(msg); setFeedback({ visible: true, variant: 'error', title: 'Error al actualizar', message: msg }); } finally { setSaving(false); }

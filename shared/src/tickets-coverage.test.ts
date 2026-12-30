@@ -503,6 +503,27 @@ describe('reassignTicket', () => {
 });
 
 describe('listAssignedTickets', () => {
+  it('no consulta la bandeja sin una identidad confirmada', async () => {
+    const from = vi.fn();
+    const client = { auth: { getUser: async () => ({ data: { user: null } }) }, from };
+    await expect(listAssignedTickets(client as never)).rejects.toThrow('identificar al técnico');
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it.each(['7', '0007', '#0007'])('encuentra el número visible %s en ambas bandejas', async q => {
+    const query = chainable({ data: [], error: null, count: 0 });
+    const client = {
+      auth: { getUser: async () => ({ data: { user: { id: 'tec' } } }) },
+      from: () => ({ select: () => query }),
+    } as never;
+    await listAssignedTickets(client, { q });
+    await listMyTickets(client, { q });
+    expect(query.or).toHaveBeenCalledTimes(2);
+    expect(query.or).toHaveBeenCalledWith(`numero.eq.7,asunto.ilike.%${q}%`);
+    expect(query.textSearch).not.toHaveBeenCalled();
+    expect(query.eq).toHaveBeenCalledWith('tecnico_asignado_id', 'tec');
+  });
+
   it('filtra por uid, pagina y lanza ante error', async () => {
     const rows = [ticketRow({ tecnico_asignado_id: 'u-tec' })];
     const q = chainable({ data: rows, error: null, count: 1 });
@@ -517,7 +538,7 @@ describe('listAssignedTickets', () => {
     expect(q.textSearch).toHaveBeenCalledWith('search_vector', 'impresora', { type: 'websearch', config: 'spanish' });
     const badQ = chainable({ data: null, error: { message: 'asg mal' }, count: 0 });
     const bad = {
-      auth: { getUser: vi.fn(async () => ({ data: { user: null } })) },
+      auth: { getUser: vi.fn(async () => ({ data: { user: { id: 'u-tec' } } })) },
       from: vi.fn(() => ({ select: vi.fn(() => badQ) })),
     } as never;
     await expect(listAssignedTickets(bad, {})).rejects.toThrow('asg mal');

@@ -221,7 +221,7 @@ export async function listUsers(
   if (params.mesaId && params.mesaId !== 'todos') q = q.eq('mesa_id', params.mesaId);
   if (typeof params.activo === 'boolean') q = q.eq('activo', params.activo);
 
-  q = q.order('creado_en', { ascending: false }).range(from, to);
+  q = q.order('creado_en', { ascending: false }).order('id', { ascending: false }).range(from, to);
 
   const { data, error, count } = await q;
   if (error) throw error;

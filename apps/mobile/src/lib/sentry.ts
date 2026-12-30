@@ -1,4 +1,5 @@
 // H7 — Observabilidad Sentry (mobile). No-op sin EXPO_PUBLIC_SENTRY_DSN.
+import { sanitizeBreadcrumb } from '@helpdesk/shared/dist/app/telemetry.js';
 import * as Sentry from '@sentry/react-native';
 
 declare const process: { env: Record<string, string | undefined> };
@@ -6,7 +7,7 @@ const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN ?? '';
 const env = process.env.EXPO_PUBLIC_ENV ?? process.env.NODE_ENV ?? 'development';
 
 if (dsn) {
-  Sentry.init({ dsn, environment: env, tracesSampleRate: 0.1 });
+  Sentry.init({ dsn, environment: env, tracesSampleRate: 0.1, beforeBreadcrumb: sanitizeBreadcrumb });
 }
 
 function toError(error: unknown): Error {

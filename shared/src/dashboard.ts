@@ -200,7 +200,10 @@ export async function getPicosPrediccion(client: SupabaseClient, f: DashboardFil
     ...f,
     desde: f.desde ?? desde.toISOString(),
   });
-  const weeks = Math.max(dias / 7, 1);
+  // El numerador y su promedio deben cubrir el mismo intervalo filtrado.
+  const start = f.desde ? Date.parse(f.desde) : desde.getTime();
+  const end = f.hasta ? Date.parse(f.hasta) + 1 : Date.now();
+  const weeks = Math.max((end - start) / (7 * 86400000), 1);
   const bucket = new Map<string,{cnt:number, mesaId:number|null}>();
   for (const r of data) {
     const d = new Date(r.creado_en); const dow=(d.getDay()+6)%7; if (dow>4) continue; const h=d.getHours(); if (h<7||h>21) continue;
