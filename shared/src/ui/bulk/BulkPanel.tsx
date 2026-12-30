@@ -3,7 +3,9 @@
 import * as React from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { theme } from '../theme.js';
-import { PRIORIDADES, type BulkResultado, type PrioridadTicket } from '../../index.js';
+import { PRIORIDADES } from '../../tickets.js';
+import type { BulkResultado } from '../../bulk.js';
+import type { PrioridadTicket } from '../../types.js';
 
 export type BulkAccion = 'cerrar' | 'mesa' | 'prioridad';
 

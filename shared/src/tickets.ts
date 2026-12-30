@@ -411,6 +411,13 @@ export type ListMyTicketsResult = {
 
 const DEFAULT_PAGE_SIZE = 20;
 
+// El encabezado muestra #0007, pero numero se almacena como entero.
+function ticketNumber(query: string | undefined) {
+  if (!query || !/^#?\d+$/.test(query)) return null;
+  const value = Number(query.replace(/^#/, ''));
+  return value > 0 && value <= 2147483647 ? value : null;
+}
+
 export async function listMyTickets(
   client: SupabaseClient,
   params: ListMyTicketsParams = {},
@@ -454,13 +461,12 @@ export async function listMyTickets(
   // H9 — full-text en español (asunto+descripción) con fallback a ILIKE.
   // Si q es numérico, busca también por número de ticket (comportamiento previo).
   const escaped = (q ?? '').replace(/%/g, '\\%').replace(/_/g, '\\_');
-  const num = Number((q ?? '').replace(/^#/, ''));
-  const esNumero = !!q && Number.isInteger(num) && String(num) === (q as string).replace(/^#/, '').trim();
-  if (esNumero) {
+  const num = ticketNumber(q);
+  if (num !== null) {
     query = query.or(`numero.eq.${num},asunto.ilike.%${escaped}%`);
   }
 
-  const res = q && !esNumero
+  const res = q && num === null
     ? await conFallbackFulltext(
       async () => query.textSearch('search_vector', q as string, { type: 'websearch', config: 'spanish' }),
       async () => query.ilike('asunto', `%${escaped}%`),
@@ -692,11 +698,12 @@ export async function listAssignedTickets(client: SupabaseClient, params: ListAs
   const pageSize = Math.min(50, Math.max(1, params.pageSize ?? DEFAULT_PAGE_SIZE));
   const from = page * pageSize;
   const to = from + pageSize - 1;
-  // Trae técnico asignado = auth.uid() implícito por RLS; filtramos explícitamente para claridad
+  // RLS puede permitir otras lecturas. Esta bandeja exige un técnico identificado.
   const { data: user } = await client.auth.getUser();
   const uid = user.user?.id;
+  if (!uid) throw new Error('No se pudo identificar al técnico. Vuelve a iniciar sesión.');
   let query = client.from('tickets').select('id,numero,usuario_id,mesa_id,categoria_id,asunto,descripcion,prioridad,estado,tecnico_asignado_id,fecha_resolucion,solucion_aplicada,creado_en,actualizado_en,sla_vence_en', { count: 'exact' });
-  if (uid) query = query.eq('tecnico_asignado_id', uid);
+  query = query.eq('tecnico_asignado_id', uid);
   // QA-H3 — orden por prioridad en DB (prioridad_peso, migración
   // 20261018000002) antes de .range(), para que la paginación sea correcta
   query = query.order('prioridad_peso', { ascending: false }).order('creado_en', { ascending: true }).order('id', { ascending: true }).range(from, to);
@@ -710,7 +717,9 @@ export async function listAssignedTickets(client: SupabaseClient, params: ListAs
   const q = params.q?.trim();
   // H9 — full-text en español (asunto+descripción) con fallback a ILIKE.
   const esc = (q ?? '').replace(/%/g, '\\%').replace(/_/g, '\\_');
-  const res = q
+  const num = ticketNumber(q);
+  if (num !== null) query = query.or(`numero.eq.${num},asunto.ilike.%${esc}%`);
+  const res = q && num === null
     ? await conFallbackFulltext(
       async () => query.textSearch('search_vector', q as string, { type: 'websearch', config: 'spanish' }),
       async () => query.ilike('asunto', `%${esc}%`),
