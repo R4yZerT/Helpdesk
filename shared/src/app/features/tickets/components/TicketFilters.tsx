@@ -34,9 +34,9 @@ export function TicketFilters({ isWide, q, setQ, estado, setEstado, prioridad, s
         </Pressable> : null}
       </View>
       {isWide || open ? <View style={s.options} testID="ticket-inbox-options">
-        <FilterDropdown<EstadoTicket> label="Estado" value={estado} options={[{ value: '', label: 'Todos' }, ...ESTADO_OPTIONS]}
+        <FilterDropdown<EstadoTicket> label="Estado" value={estado} options={ESTADO_OPTIONS}
           onSelect={v => setEstado(v === 'todos' ? '' : v)} placeholder="Todos" />
-        <FilterDropdown<PrioridadTicket> label="Prioridad" value={prioridad} options={[{ value: '', label: 'Todas' }, ...PRIORIDAD_OPTIONS]}
+        <FilterDropdown<PrioridadTicket> label="Prioridad" value={prioridad} options={PRIORIDAD_OPTIONS}
           onSelect={v => setPrioridad(v === 'todos' ? '' : v)} placeholder="Todas" />
         {mesas && setMesaId ? <FilterDropdown<number> label="Dependencia" value={mesaId ?? ''}
           options={[{ value: '', label: 'Todas' }, ...mesas.map(m => ({ value: m.id, label: m.nombre }))]} placeholder="Todas"
