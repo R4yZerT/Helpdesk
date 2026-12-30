@@ -28,9 +28,13 @@ Las entradas bajo `apps/*/src/features` reexportan las pantallas compartidas. Ca
 
 ## Tickets
 
-- La creación carga catálogos activos. Tras una pausa de 800 ms, el cliente intenta clasificar el texto con BETO y usa reglas locales si el servicio no responde.
+Para el alta, sigue `App.tsx` → `RootNavigator` → `UsuarioNavigator` → `CrearTicket` en [web](../apps/web/src/features/usuario/UsuarioNavigator.tsx) o [móvil](../apps/mobile/src/features/usuario/UsuarioNavigator.tsx). Ambas rutas llegan a [CreateTicketScreen](../shared/src/app/features/tickets/CreateTicketScreen.tsx). El [formulario](../shared/src/app/features/tickets/components/TicketForm.tsx) y el [hook](../shared/src/app/logic/useCreateTicket.ts) comparten [las reglas de selección](../shared/src/app/logic/ticket-category-selection.ts).
+
+`validateCreateTicket` comprueba el formulario antes de enviarlo. [createTicketWithAttachments](../shared/src/app/data/create-ticket.ts) invoca [createTicket](../shared/src/tickets.ts), que repite la validación, consulta `ticket_categories` y llama a la RPC. Consulta los [casos y pruebas por requisito](README.md).
+
+- La creación carga catálogos activos. Con al menos 20 caracteres de asunto y descripción combinados y tras una pausa de 800 ms, el cliente intenta clasificar el texto con BETO y usa reglas locales si el servicio no responde.
 - La prioridad deriva del catálogo. El servidor asigna al técnico según sus reglas de asignación.
-- `create_ticket_once` usa una clave por intento para deduplicar reintentos del formulario. La sugerencia inicial se guarda con el ticket. Los adjuntos se suben después y pueden fallar de forma independiente.
+- `create_ticket_once` usa una clave por intento para deduplicar reintentos del formulario. Si ya existe una sugerencia para el texto enviado, se guarda con el ticket. Un reintento conserva el resultado de la primera creación confirmada, incluso si esa alta fue manual. Los adjuntos se suben después y pueden fallar de forma independiente.
 - El detalle consulta historial, comentarios y archivos, y se actualiza mediante Realtime. Las transiciones y reasignaciones se validan en la base.
 - El solicitante puede cancelar un ticket abierto y reabrir uno cerrado según las políticas. El técnico asignado y activo puede validar o corregir la sugerencia de IA.
 

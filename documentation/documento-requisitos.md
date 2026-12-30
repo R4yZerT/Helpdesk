@@ -73,7 +73,7 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 | RF-19 | Predecir picos de carga por hora/día/mes por mesa y dependencia | S |
 | RF-20 | Detectar patrones de demanda por categoría normalizada (usa la tabla maestra `ticket_categories`) | S |
 | RF-21 | Alertar anomalías: picos inusuales y tickets estancados (sin resolver > X días) | S |
-| RF-22 | Sugerencia automática de categoría/prioridad al crear ticket (modelo supervisado). Estado cierre: BETO-primero con fallback a reglas (`shared/src/ia.ts predecirCategoria`, fuente visible en UI web+móvil) + telemetría de la primera sugerencia persistida en la transacción de alta, con una sola fila por ticket en `ticket_ia_feedback` (fuente/confianza/sugerido) con validación del técnico asignado y activo (`IaValidationCard`: confirma una sugerencia coincidente o reclasifica dentro de la misma transacción; `dataset_entrenamiento_ia` + `ml/src/export_dataset_validado.py` solo con validados). Resta desplegar `ml/src/serve.py` + `EXPO_PUBLIC_BETO_URL`; sin eso opera solo con reglas | C |
+| RF-22 | Sugerencia automática de categoría/prioridad al crear ticket (modelo supervisado). Estado cierre: BETO-primero con fallback a reglas (`shared/src/ia.ts predecirCategoria`, fuente visible en UI web+móvil) + telemetría de la sugerencia disponible para el texto enviado al confirmar la primera alta (véase [persistencia y reintentos](../supabase/README.md#persistencia-transaccional-de-sugerencias-ia-rf-22)), con una sola fila por ticket en `ticket_ia_feedback` (fuente/confianza/sugerido) con validación del técnico asignado y activo (`IaValidationCard`: confirma una sugerencia coincidente o reclasifica dentro de la misma transacción; `dataset_entrenamiento_ia` + `ml/src/export_dataset_validado.py` solo con validados). Resta desplegar `ml/src/serve.py` + `EXPO_PUBLIC_BETO_URL`; sin eso opera solo con reglas | C |
 
 ### Módulo 6 — Notificaciones y catálogos
 
@@ -95,7 +95,9 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 | RF-31 | Asignar técnicos a mesas (cada dependencia atiende lo suyo; no hay respaldos entre áreas por realidad operativa — `mesa_respaldos` eliminado en `20260918000000`) | S |
 | RF-32 | Gestionar el catálogo de categorías normalizadas (`ticket_categories`) | S |
 
-**Totales: 32 RF** (14 Must, 17 Should, 1 Could).
+**Totales: 32 RF** (20 Must, 11 Should, 1 Could).
+
+Los estados de las tablas detalladas son declaraciones del documento original. Consulta la [verificación por rol](auditoria-funcional-por-rol.md) para distinguir evidencia, discrepancias y pruebas pendientes.
 
 ---
 
@@ -245,7 +247,9 @@ Sistema móvil de mesa de ayuda municipal que permite a los usuarios crear y dar
 | RF-18.1 | El dashboard debe permitir **Exportar CSV** con los **6 filtros combinables** aplicados (rango/dependencia/categoría/estado/prioridad/técnico) vía `fetchTicketsFiltrados` + `applyFilters` centralizado | S | Implementado |
 | RF-18.2 | El CSV incluye **metadatos en comentarios `#`**: fecha generación, resumen de filtros legible (`formatFiltrosResumen`) y conteo de registros; header fijo `numero,asunto,estado,prioridad,mesa,categoria,creado,actualizado` con escape `""` y BOM UTF-8 | S | Implementado |
 | RF-18.3 | Nombre de archivo `dashboard-YYYY-MM-DD.csv` vía `buildExportFilename`; `ticketsToRows` acepta tanto `Ticket` camelCase como filas crudas snake_case y resuelve `mesa_id → nombre` | S | Implementado |
-| RF-18.4 | En web `downloadCsv` dispara Blob + `<a download>`; en móvil (sin `document`) retorna `false` y se alerta contador de filas (fallback hasta integrar Sharing) | S | Implementado |
+| RF-18.4 | En web `downloadCsv` inicia la descarga. En iOS y Android [shareCsvNativo](../apps/mobile/src/lib/share-csv.ts) abre la hoja de compartir. Si el adaptador devuelve éxito, se informa el número de filas generadas. Si devuelve `false`, se avisa que la exportación no está disponible. | S | Implementado |
+
+El contador como única salida móvil era provisional hasta integrar Sharing. El número de filas se refiere al CSV generado. Abrir la hoja de compartir no confirma la entrega a otra aplicación.
 
 ### RF-18.5 — Exportación gráfica PNG/PDF
 
