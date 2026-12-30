@@ -1,3 +1,4 @@
+import { fetchProfileMesaName } from '../../data/profile-mesa.js';
 import { useAppServices } from '../../services.js';
 // RF-27 Mi Perfil — web (desktop max-w 680px centrado, contenedor único)
 import * as React from 'react';
@@ -8,17 +9,25 @@ export function PerfilScreen() {
   const { auth, supabase, profile: currentProfile, pickImage } = useAppServices();
   const { refreshProfile } = auth;
   const profile = currentProfile;
-  const [mesaNombre, setMesaNombre] = React.useState<string | null>(null);
+  const mesaId = profile?.mesa_id;
+  const profileId = profile?.id;
+  const [mesa, setMesa] = React.useState<{ profileId: string; id: number; nombre: string } | null>(null);
+  const mesaNombre = mesa && mesa.profileId === profileId && mesa.id === mesaId ? mesa.nombre : null;
   const [pendingFile, setPendingFile] = React.useState<{ file: Blob; name: string; sizeMb: string } | null>(null);
   const [uploading, setUploading] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{ visible: boolean; variant: 'success' | 'error' | 'info'; title: string; message?: string } | null>(null);
 
   React.useEffect(() => {
-    if (!profile?.mesa_id) { setMesaNombre(null); return; }
-    (supabase.from('mesas').select('nombre').eq('id', profile.mesa_id).maybeSingle() as any).then(({ data }: any) => {
-      if (data?.nombre) setMesaNombre(data.nombre);
+    setMesa(null);
+    if (!profileId || !mesaId) return;
+    let active = true;
+    fetchProfileMesaName(supabase, mesaId).then(nombre => {
+      if (active && nombre) setMesa({ profileId, id: mesaId, nombre });
+    }).catch(() => {
+      if (active) setMesa(null);
     });
-  }, [profile?.mesa_id]);
+    return () => { active = false; };
+  }, [supabase, profileId, mesaId]);
 
   if (!profile) return <View style={s.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={{ color: theme.colors.muted, marginTop: 8 }}>Cargando perfil…</Text></View>;
 
