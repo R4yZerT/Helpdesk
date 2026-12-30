@@ -1,6 +1,6 @@
 # Web HelpDesk — dev con HMR (para no tener que dejar pnpm web corriendo fuera de Docker)
 # Uso: docker compose -f docker-compose.dev.yml up --build
-FROM node:20-alpine
+FROM node:22-alpine
 RUN corepack enable && corepack prepare pnpm@9.0.0 --activate
 WORKDIR /app
 

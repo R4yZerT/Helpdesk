@@ -1,6 +1,6 @@
-# Web HelpDesk — Expo Web via nginx (revisión)
-# Build: docker build -t helpdesk-web apps/web  |  Run: docker run -p 3000:80 --env-file .env helpdesk-web
-FROM node:20-alpine AS builder
+# docker build --build-arg EXPO_PUBLIC_SUPABASE_URL --build-arg EXPO_PUBLIC_SUPABASE_ANON_KEY -f apps/web/Dockerfile -t helpdesk-web .
+# docker run -p 3000:80 helpdesk-web
+FROM node:22-alpine AS builder
 RUN corepack enable && corepack prepare pnpm@9.0.0 --activate
 WORKDIR /app
 # Copia workspace raíz para resolver @helpdesk/shared
