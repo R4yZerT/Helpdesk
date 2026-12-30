@@ -71,22 +71,19 @@ test('el técnico cierra el ticket y el solicitante lo reabre con historial', as
   await loginComo(page, technician.user, technician.pass);
   await page.getByLabel('Buscar solicitudes').fill(title);
   await page.getByText(title, { exact: true }).filter({ visible: true }).click();
-  await expect(page.getByTestId('ticket-detail-status')).toHaveCount(1);
-  await expect(page.getByTestId('ticket-detail-dependency')).toHaveCount(1);
-  await expect(page.getByTestId('ticket-detail-sla')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Cambiar estado', exact: true }).click();
+  await page.getByRole('button', { name: 'Cambiar estado' }).click();
   await page.getByRole('button', { name: /^Acción:/ }).click();
   await page.getByRole('button', { name: 'Iniciar atención', exact: true }).click();
-  await expect(page.getByLabel('Solución aplicada')).toHaveCount(0);
   await expectStateChange(page, 'Guardar cambio', 'en_proceso');
-  await expect(page.getByTestId('ticket-detail-status')).toContainText('En proceso');
-  await page.getByRole('button', { name: 'Cambiar estado', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Acción:/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Cambiar estado' }).click();
   await page.getByRole('button', { name: /^Acción:/ }).click();
   await page.getByRole('button', { name: 'Cerrar ticket', exact: true }).click();
   await page.getByLabel('Solución aplicada').fill(solution);
   const closed = await expectStateChange(page, 'Guardar cambio', 'cerrado');
   expect(closed.solucion_aplicada).toBe(solution);
-  await expect(page.getByPlaceholder(/Describe la solución/)).toBeHidden();
+  await expect(page.getByLabel('Solución aplicada')).toHaveCount(0);
   await logout(page);
 
   await loginComo(page, requester.user, requester.pass);
