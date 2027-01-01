@@ -69,7 +69,7 @@ export function TicketDetailScreen({ route, navigation }: Props) {
       ) : null}
       {!isRequesterActions ? (
         <Card style={s.summary}>
-          <FsmActions detail={detail} tecnicoNombres={tecnicoNombres} profileRol={profile?.rol}
+          <FsmActions detail={detail}
             canReassign={canReassign} showTrans={showTrans} showReassign={showReassign} solucion={solucion}
             reassignTecnico={reassignTecnico} reassignMesa={reassignMesa} transLoading={transLoading}
             transError={transError} reassignError={reassignError} isSolicitante={false} nextEstados={nextEstados}

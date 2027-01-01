@@ -1,12 +1,10 @@
 // RF-09 — Acciones FSM + reasignación — sub-componente de TicketDetailScreen
 import { ActivityIndicator,Pressable,Text,TextInput,View } from 'react-native';
-import type { TicketDetail } from '../../../../index.js';
+import type { EstadoTicket, TicketDetail } from '../../../../index.js';
 import { theme } from '../../../../index.js';
 
 type Props = {
   detail: TicketDetail;
-  tecnicoNombres: Record<string, string>;
-  profileRol: string | undefined;
   canReassign: boolean;
   showTrans: boolean;
   showReassign: boolean;
@@ -17,8 +15,8 @@ type Props = {
   transError: string | null;
   reassignError: string | null;
   isSolicitante: boolean;
-  nextEstados: string[];
-  onTransition: (e: string) => void;
+  nextEstados: EstadoTicket[];
+  onTransition: (e: EstadoTicket) => void;
   onReassign: () => void;
   onSetShowTrans: (v: boolean) => void;
   onSetShowReassign: (v: boolean) => void;
@@ -27,7 +25,7 @@ type Props = {
   onReassignMesa: (v: string) => void;
 };
 
-export function FsmActions({ detail, tecnicoNombres, profileRol, canReassign, showTrans, showReassign, solucion, reassignTecnico, reassignMesa, transLoading, transError, reassignError, isSolicitante, nextEstados, onTransition, onReassign, onSetShowTrans, onSetShowReassign, onSolucion, onReassignTecnico, onReassignMesa }: Props) {
+export function FsmActions({ detail, canReassign, showTrans, showReassign, solucion, reassignTecnico, reassignMesa, transLoading, transError, reassignError, isSolicitante, nextEstados, onTransition, onReassign, onSetShowTrans, onSetShowReassign, onSolucion, onReassignTecnico, onReassignMesa }: Props) {
   const { ticket } = detail;
   const formatEstado = (e: string) => {
     const m: Record<string, string> = { abierto: 'Abierto', en_proceso: 'En proceso', solucionado: 'Solucionado', cerrado: 'Cerrado', devuelto: 'Devuelto' };
