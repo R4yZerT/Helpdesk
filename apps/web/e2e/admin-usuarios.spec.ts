@@ -47,9 +47,17 @@ test('RF-30/32 consulta dependencias y nunca usa TIC por defecto', async ({ page
   await expect(page.getByText('TIC', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Crear mesa')).toHaveCount(0);
   await expect(page.getByText('EDITAR', { exact: true })).toHaveCount(0);
+  const catalogReads: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/rest/v1/ticket_categories') && url.searchParams.get('select')?.includes('orden')) {
+      catalogReads.push(request.method());
+    }
+  });
   await page.getByText('CATEGORÍAS', { exact: true }).click();
   if (process.env.E2E_LOCAL_SUPABASE === '1') {
     await page.getByText('+ Nueva categoría', { exact: true }).click();
+    expect(catalogReads).toContain('GET');
     await expect(page.getByText('General', { exact: true }).last()).toBeVisible();
     const endpoint = new URL(process.env.EXPO_PUBLIC_SUPABASE_URL!);
     expect(['127.0.0.1', 'localhost']).toContain(endpoint.hostname);
@@ -63,7 +71,10 @@ test('RF-30/32 consulta dependencias y nunca usa TIC por defecto', async ({ page
   } else if (process.env.E2E_UNMAPPED_ADMIN === '1') {
     await expect(page.getByText(/Tu dependencia no tiene un catálogo activo/)).toBeVisible();
     await expect(page.getByText('+ Nueva categoría')).toHaveCount(0);
-    await expect(page.getByText('CSV', { exact: true })).toHaveCount(0);
+    // El navegador conserva la pantalla de Dependencias oculta en la pila.
+    await expect(page.getByRole('button', { name: /^(CSV|PNG|PDF)$/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+    expect(catalogReads).toEqual([]);
   }
 });
 
