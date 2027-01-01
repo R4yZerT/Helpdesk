@@ -28,6 +28,8 @@ export type TecnicoStackParamList = {
 };
 
 export type JefeStackParamList = {
+  Bandeja: undefined;
+  DetalleSupervision: { id: string };
   Dashboard: undefined;
   CrearTicket: undefined;
   DetalleTicket: { id: string };

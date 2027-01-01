@@ -1,27 +1,5 @@
-// Edge Function auth-validate — RF-01 / RF-03 robusto NIST 800-63B + OWASP ASVS 2.1
-// Valida contraseña contra HIBP k-anonimity (fail-closed) + checks síncronos
-// Se invoca desde el cliente antes de signUp / update password; también como fallback del hook
-// Si HIBP falla por red, responde 503 para que UI pida reintentar (no aceptar password dudoso)
-//
-// DESPLIEGUE COMO AUTH HOOK (RF-01 Fase 3, cierra bypass de signUp directo):
-// 1. supabase functions deploy auth-validate
-// 2. Dashboard → Authentication → Hooks → "Before user created" → habilitar,
-//    URL = https://<ref>.supabase.co/functions/v1/auth-validate, secreto compartido.
-// 3. Esta Edge responde {ok,reasons}; el hook de Auth la invoca en cada signup y
-//    rechaza el registro si ok=false. Ver ejemplo comentado en supabase/config.toml
-//    ([auth.hook.before_user_created]).
-// NOTA: el formato de respuesta del Auth Hook before-user-created de Supabase Auth
-// espera {decision} en versiones nuevas; si el dashboard rechaza este payload,
-// envolver: decision:"reject" cuando ok=false. Ajustar aquí tras probar en staging.
-
-const COMMON = new Set([
-  'password','123456','123456789','qwerty','12345678','12345','1234567','password1',
-  '123123','qwerty123','abc123','password123','admin','letmein','welcome','monkey',
-  'dragon','passw0rd','master','hello','freedom','whatever','qazwsx','trustno1',
-  '1234','1234567890','000000','1q2w3e4r','qwertyuiop','123qwe','zxcvbnm','superman',
-  'iloveyou','starwars','123321','654321','qwerty12345','password12','admin123',
-  'welcome123','login','princess','solo','qwerty1','baseball','football','jesus',
-]);
+import { isCommonPassword } from '../_shared/common-passwords.ts';
+// Validación explícita. El hook before-user-created no recibe la clave en claro.
 
 function containsAttr(pwLower: string, attr?: string): boolean {
   if (!attr || attr.trim().length < 3) return false;
@@ -39,13 +17,14 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return new Response('method not allowed', { status: 405 });
   let body: { password?: string; email?: string; nombre?: string; rol?: string };
   try { body = await req.json(); } catch { return Response.json({ ok:false, reasons:['JSON inválido'] }, { status:400 }); }
-  const raw = body.password ?? '';
+  if (typeof body?.password !== 'string') return Response.json({ ok: false, reasons: ['Contraseña requerida'] }, { status: 400 });
+  const raw = body.password;
   const pw = raw.normalize('NFKC');
   const reasons: string[] = [];
 
   if (pw.length < 8) reasons.push('Mínimo 8 caracteres');
   if (pw.length > 64) reasons.push('Máximo 64 caracteres');
-  if (COMMON.has(pw.toLowerCase())) reasons.push('Contraseña muy común, elige otra');
+  if (isCommonPassword(pw)) reasons.push('Contraseña muy común, elige otra');
   if (/(.)\1{3,}/.test(pw)) reasons.push('Evita repeticiones (aaaa)');
   const lower = pw.toLowerCase();
   if (containsAttr(lower, body.email)) reasons.push('No debe contener tu correo');

@@ -89,10 +89,64 @@ test('Realtime respeta la mesa, actualiza KPI, genera alertas y permite marcar a
     expect(marked.data?.estado).toBe('vista');
     expect(events[0]).toEqual(new Set(own));
     expect(events[1]).toEqual(new Set([outside]));
+
+    await page.getByLabel('Notificaciones sin nuevas').click();
+    await page.getByLabel('Supervisión', { exact: true }).click();
+    const inbox = page.getByTestId('supervision-inbox');
+    const search = inbox.getByLabel('Buscar solicitudes');
+    const numbers = await owner.from('tickets').select('id,numero').in('id', [own[1], outside]);
+    expect(numbers.error).toBeNull();
+    const numberOf = (id: string) => '#' + numbers.data!.find(row => row.id === id)!.numero;
+    await search.fill(numberOf(outside));
+    await expect(inbox.getByText('Sin resultados')).toBeVisible();
+    await search.fill(numberOf(own[1]));
+    await expect(inbox.getByTestId('ticket-inbox-total')).toHaveText('1 ticket');
+    await expect(inbox.getByTestId('ticket-inbox-status')).toHaveText(/abierto/i);
+    const changed = await technician.from('tickets').update({ estado: 'en_proceso' })
+      .eq('id', own[1]).select('estado').single();
+    expect(changed.error).toBeNull();
+    await expect(inbox.getByTestId('ticket-inbox-status')).toHaveText(/en proceso/i, { timeout: 15000 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(search).toHaveValue(numberOf(own[1]));
+    await expect(inbox.getByTestId('ticket-inbox-row')).toHaveCount(1);
+    await inbox.getByTestId('ticket-inbox-row').click();
+    await expect(page.getByTestId('ticket-detail-status')).toHaveText(/en proceso/i);
+    await page.getByRole('button', { name: 'Reasignar ticket' }).click();
+    await expect(page.getByRole('button', { name: /^Asignar a:/ })).toBeVisible();
+    await page.getByRole('button', { name: /^Asignar a:/ }).click();
+    await page.getByRole('button', { name: 'Cola de la dependencia', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirmar reasignación' }).click();
+    await expect.poll(async () => {
+      const result = await chief.from('tickets').select('tecnico_asignado_id').eq('id', own[1]).single();
+      return result.data?.tecnico_asignado_id;
+    }).toBeNull();
+    await page.getByLabel('Volver a bandeja').click();
+    await expect(search).toHaveValue(numberOf(own[1]));
+    await expect(inbox.getByTestId('ticket-inbox-total')).toHaveText('1 ticket');
+    await inbox.getByRole('button', { name: 'Filtros', exact: true }).click();
+    await inbox.getByRole('button', { name: /^Asignación:/ }).click();
+    await page.getByRole('button', { name: 'Asignados', exact: true }).click();
+    await expect(inbox.getByText('Sin resultados')).toBeVisible();
+    await inbox.getByRole('button', { name: 'Limpiar filtros', exact: true }).click();
+    await expect(inbox.getByTestId('ticket-inbox-total')).toHaveText('1 ticket');
   } finally {
     await Promise.all(clients.map(async client => {
       await client.removeAllChannels();
       await client.auth.signOut({ scope: 'local' });
     }));
   }
+});
+
+test('un jefe general puede acotar la supervisión a una dependencia', async ({ page }) => {
+  const account = credenciales('E2E_JEFE_GENERAL');
+  test.skip(!account, 'Requiere un jefe general local');
+  await loginComo(page, account!.user, account!.pass);
+  await page.getByLabel('Supervisión', { exact: true }).click();
+  const inbox = page.getByTestId('supervision-inbox');
+  await expect(inbox.getByText('Todas las dependencias')).toBeVisible();
+  await inbox.getByRole('button', { name: /^Dependencia:/ }).click();
+  await page.getByRole('button', { name: 'TIC', exact: true }).click();
+  await expect(inbox.getByTestId('ticket-inbox-total')).toHaveText(/1 filtro/);
+  await inbox.getByRole('button', { name: 'Limpiar filtros' }).click();
+  await expect(inbox.getByRole('button', { name: /^Dependencia: Todas/ })).toBeVisible();
 });

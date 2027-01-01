@@ -154,7 +154,7 @@ export function AppShell({
               <Text style={s.edgeHandleText}>{collapsed ? '›' : '‹'}</Text>
             </Pressable>
           ) : null}
-          <View style={s.content}>{children}</View>
+          <View key="content" style={s.content}>{children}</View>
           {showFooter ? <AppFooter /> : null}
         </View>
       </View>
@@ -178,7 +178,7 @@ export function AppShell({
         </View>
       </View>
       <View style={s.mainMobile}>
-        <View style={s.content}>{children}</View>
+        <View key="content" style={s.content}>{children}</View>
         {showFooter ? <AppFooter /> : null}
         {drawerOpen ? (
           <Pressable style={s.overlay} onPress={() => setDrawerOpen(false)} accessibilityRole="button" accessibilityLabel="Cerrar menú">

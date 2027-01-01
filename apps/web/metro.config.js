@@ -24,6 +24,12 @@ config.resolver.blockList = [
 
 // Deshabilita package exports para que @helpdesk/shared resuelva via "main" (dist/index.js)
 config.resolver.unstable_enablePackageExports = false;
+// El descompresor del diccionario publica sus subrutas solo mediante exports.
+const resolveRequest = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, name, platform) => {
+  const resolver = resolveRequest ?? context.resolveRequest;
+  return resolver(name.startsWith('@zxcvbn-ts/') ? { ...context, unstable_enablePackageExports: true } : context, name, platform);
+};
 
 config.transformer.assetPlugins = [
   ...(config.transformer.assetPlugins ?? []),

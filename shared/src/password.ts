@@ -1,24 +1,10 @@
-// RF-01 / RF-03 — Validación robusta de contraseñas según NIST SP 800-63B §5.1.1.2 + OWASP ASVS 2.1
-// Normas aplicadas:
-// - Longitud 8..64, sin truncar, sin composición forzada, NFKC (NIST)
-// - No contener email/nombre/rol (ASVS 2.1.8)
-// - Check HaveIBeenPwned k-anonimity (NIST: verificar contra corpus filtrado)
-// - Lista Top 10k comunes + secuencias/repeticiones (OWASP)
-// - Estimación zxcvbn-like ligera (sin dependencia externa)
+import { isCommonPassword } from './common-passwords.js';
 
-// Límites NIST
+// RF-01 / RF-03 / RF-27.12. Límites del producto en caracteres normalizados.
+// Comprobaciones locales de frecuencia, atributos, secuencias y fortaleza.
+// Al guardar se consulta además Have I Been Pwned mediante k-anonimato.
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 64;
-
-// Top 100 más comunes (extracto Top 10k) — suficiente para bloquear peores casos sin bundle gigante
-const COMMON_PASSWORDS = new Set([
-  'password', '123456', '123456789', 'qwerty', '12345678', '12345', '1234567', 'password1',
-  '123123', 'qwerty123', 'abc123', 'password123', 'admin', 'letmein', 'welcome', 'monkey',
-  'dragon', 'passw0rd', 'master', 'hello', 'freedom', 'whatever', 'qazwsx', 'trustno1',
-  '1234', '1234567890', '000000', '1q2w3e4r', 'qwertyuiop', '123qwe', 'zxcvbnm', 'superman',
-  'iloveyou', 'starwars', '123321', '654321', 'qwerty12345', 'password12', 'admin123',
-  'welcome123', 'login', 'princess', 'solo', 'qwerty1', 'baseball', 'football', 'jesus',
-]);
 
 export type PasswordContext = {
   email?: string;
@@ -85,7 +71,7 @@ function estimateStrength(pw: string, ctx: PasswordContext): { score: PasswordVa
 
   // Penalizaciones
   const lower = pw.toLowerCase();
-  if (COMMON_PASSWORDS.has(lower)) score = 0;
+  if (isCommonPassword(pw)) score = 0;
   if (containsUserAttribute(lower, ctx.email) || containsUserAttribute(lower, ctx.nombre) || containsUserAttribute(lower, ctx.rol)) {
     score = Math.min(score, 1);
   }
@@ -113,7 +99,7 @@ export function validatePasswordSync(password: string, ctx: PasswordContext = {}
   if (len > PASSWORD_MAX_LENGTH) reasons.push(`Máximo ${PASSWORD_MAX_LENGTH} caracteres`);
 
   const lower = pw.toLowerCase();
-  if (COMMON_PASSWORDS.has(lower)) reasons.push('Contraseña muy común, elige otra');
+  if (isCommonPassword(pw)) reasons.push('Contraseña muy común, elige otra');
   if (hasRepetitionOrSequence(pw)) reasons.push('Evita repeticiones o secuencias (aaaa, 1234)');
   if (containsUserAttribute(lower, ctx.email)) reasons.push('No debe contener tu correo');
   if (containsUserAttribute(lower, ctx.nombre)) reasons.push('No debe contener tu nombre');

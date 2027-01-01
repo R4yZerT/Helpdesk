@@ -22,12 +22,16 @@ La [migración de ámbitos](../supabase/migrations/20270101004227_scope_category
 | Administrador asignado | RF-30/32. Consulta todas las dependencias. Gestiona categorías solo en el dominio de su mesa activa. Si no está vinculada, la pantalla indica el problema y permite reintentar. |
 | Administrador general | RF-29/32. Mantiene altas, cambios y desactivaciones en dependencias y categorías. La vinculación de dominios queda reservada al servidor. |
 
+### Contraseñas comunes y supervisión
+
+- **RF-01, RF-03 y RF-27.12.** Quien establece una contraseña recibe el motivo del rechazo antes de consultar filtraciones. Se comparan claves completas con NFKC y minúsculas, incluidos los espacios, según el criterio de comparación de [NIST §3.1.1.2](https://pages.nist.gov/800-63-4/sp800-63b.html). El corte de 10.000 es un requisito del producto. Se usa el orden de `passwords-common` de `@zxcvbn-ts/language-common` 4.2.0 y se conservan cuatro exclusiones históricas adicionales. La comprobación local incrementa el tamaño del cliente y evita depender de la red para detectar claves comunes. La validación completa sigue requiriendo HIBP. El inicio de sesión de cuentas existentes se conserva.
+- **Cobertura del servidor.** Las funciones de alta, edición y validación explícita usan la misma regla. Al actualizar el paquete hay que comprobar la versión en Deno, el [aviso de distribución](../apps/web/public/password-dictionary-notices.txt) y las [pruebas de paridad](../shared/src/password.test.ts). En recuperación y cambio personal la aplicación valida antes de llamar a Auth. Un cliente que invoque Auth directamente queda fuera de esta garantía. El [hook de alta](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook) no recibe la contraseña en claro.
+- **RF-05, RF-13 y RF-14.** El jefe necesita pasar de indicadores agregados a un caso concreto. La [bandeja](../shared/src/app/features/jefe/SupervisionScreen.tsx) muestra responsable, prioridad, estado y vencimiento. Un jefe con mesa fija supervisa solo esa mesa, incluso si creó solicitudes en otras. Un jefe sin mesa puede filtrar las dependencias que RLS le permite leer. Las operaciones individuales pasan por el detalle y las reglas de transición y reasignación existentes. Esto evita conceder permisos adicionales o aplicar cambios masivos por error, a cambio de abrir cada caso para intervenir.
+
 ## Decisiones ordenadas por impacto
 
 | Prioridad | Brecha y consecuencia | Alternativas y recomendación | Cómo cerrar |
 |---|---|---|---|
-| P1 | RF-05/13. El tablero ya está registrado para el administrador en ambas plataformas. El jefe puede abrir detalles desde avisos, pero carece de bandeja propia para supervisar tickets. | Una bandeja de consulta mantiene el ámbito actual. Exponer transiciones y reasignaciones exige acordar qué acciones admite cada rol, especialmente sobre tickets propios. | Acordar acciones de jefe y administrador y verificar la matriz en servidor y en ambos clientes. |
-| P1 | RF-01/03/27.12. La lista local de claves comunes es un extracto. No demuestra el Top 10k requerido, incluso con consulta adicional de filtraciones. | Una lista versionada compartida funciona sin red y aumenta el paquete. Centralizar en servidor evita divergencia, pero requiere conexión. Recomiendo validación autoritativa en servidor con ayuda inmediata en cliente. | Elegir fuente y versión. Probar una entrada fuera del extracto en alta, edición y recuperación sin usar contraseñas reales. |
 | P2 | RF-10/13. La cancelación del solicitante cierra sin solución técnica, mientras el criterio general exige solución al cerrar. | Recomiendo documentar la excepción que ya aplica el servidor. Un estado cancelado independiente mejora métricas, pero requiere migración y revisar SLA e histórico. | Acordar si cancelaciones cuentan en tiempo medio y medirlas por separado en una muestra. |
 | P2 | RF-18.5/6. El PDF web pagina texto. El PNG intenta capturar gráficas y puede usar tabla. | Conservar PDF tabular por legibilidad y añadir una opción gráfica si se necesita fidelidad visual. Sustituirlo por captura única reduce opciones y pierde texto seleccionable. | Validar contenido y filtros con varias páginas, captura fallida y móvil. |
 | P2 | RF-19/26. Una ventana de 30 días difiere del mes calendario. Importar históricos tampoco prueba que alimenten el entrenamiento. | Para turnos, mantener ventana móvil y etiquetarla. Para cierres, agregar por calendario y zona horaria. Recomiendo promover solo históricos validados a un conjunto versionado, aunque añade revisión. | Comparar fin de mes y cobertura por mesa. Trazar una fila de prueba desde importación hasta conjunto de entrenamiento. |
@@ -43,11 +47,11 @@ Quiero entrar con mi identidad, saber si una acción se guardó y recuperar el a
 
 | RF | Evidencia y resultado | Alcance |
 |---|---|---|
-| RF-01 | [AuthContext](../apps/web/src/context/AuthContext.tsx), resolve-login y password.ts. Acceso por correo, resolución por cédula y comprobación de actividad. | Web con correo. Política parcial P1. |
+| RF-01 | [AuthContext](../apps/web/src/context/AuthContext.tsx), resolve-login y password.ts. Acceso por correo, resolución por cédula y comprobación de actividad. | Web con correo. Validación de claves nuevas cubierta por unidad y Deno. |
 | RF-02 | useTicketDetail y useDashboard. Hay confirmaciones y errores en línea. Se añadieron avisos de fallo y de recorte. | Código y web. P3. |
 | RF-03 | ChangePasswordScreen y UpdatePasswordScreen usan validación compartida. | Código y unidad. Falta entrega real del correo y retorno por enlace. |
 | RF-04 | supabase.ts y almacenamiento móvil. Sesión persistente y salida. | Web con cambio de actor. Falta reinicio físico. |
-| RF-05 | [Permisos](../shared/src/permissions.ts), RootNavigator y endurecimiento de perfiles. | Web por rol y SQL de tablero. Matriz pendiente P1. |
+| RF-05 | [Permisos](../shared/src/permissions.ts), RootNavigator y endurecimiento de perfiles. | Web por rol y SQL de tablero. Supervisión por dependencia con RLS. |
 
 ### Solicitante
 
@@ -81,6 +85,7 @@ Quiero comparar carga y vencimientos con filtros reproducibles, detectar anomal�
 
 | RF | Evidencia y resultado | Alcance |
 |---|---|---|
+| RF-05/13/14 | Supervisión en web y móvil con filtros y detalle individual. | [Web](../apps/web/e2e/realtime-scope.spec.ts) con dos mesas, actualización desde otra sesión, reasignación a la cola, regreso al filtro y selección de dependencia por el jefe general. |
 | RF-16 | [useDashboard](../shared/src/app/logic/useDashboard.ts) y KpiRow. Retirada la tendencia fija de +12 %. Error con reintento, sin ceros ficticios y con alertas aisladas. | Web, unidad y SQL. Regreso desde solicitud y alertas con 7 días seleccionados. Realtime verificado entre sesiones. |
 | RF-17 | dashboard-repository y FilterBar combinan seis filtros. Las categorías usan el dominio de la mesa. Se descartan respuestas tardías. | Unidad de IDs distintos y cambios rápidos. |
 | RF-18 | useDashboard y exportTable. Al superar 2000 registros se anuncia recorte. Las exportaciones administrativas también informan de límites de consulta o formato. | Unidad y web. PDF gráfico P2. |
@@ -97,7 +102,7 @@ Quiero mantener usuarios, técnicos y catálogos sin perder el filtro de trabajo
 |---|---|---|
 | RF-25 | useAdminMesas y useAdminCategorias descartan páginas obsoletas al filtrar o modificar. | Código y pruebas de repositorios. |
 | RF-26 | AdminImportScreen e import-historico normalizan CSV. historical_import prueba la RPC. | SQL y unidad. Integración ML pendiente P2. |
-| RF-27 | useAdminUsuarios solicita 20 filas, conserva filtros al cambiar estado y evita respuestas obsoletas. admin.ts desempata por ID. | Web de listado y unidad de desactivación. P1 y P3. |
+| RF-27 | useAdminUsuarios solicita 20 filas, conserva filtros al cambiar estado y evita respuestas obsoletas. admin.ts desempata por ID. | Web de listado y unidad de desactivación. Alta y edición cubiertas por unidad. P3. |
 | RF-28 | admin.ts, admin-create-user y admin-update-user gestionan rol y mesa. Se releen los campos actualizados. | Código. La provisión de cuentas E2E no prueba las funciones Edge. |
 | RF-29 | mesas.ts y AdminMesasScreen gestionan dependencias. Se añadieron accesos móviles del administrador general a pantallas registradas. | Código y exportación móvil. Falta prueba táctil. |
 | RF-30 | AdminNavigator distingue administrador general y de mesa. Este último navega a tickets de su dependencia. | Web de administrador de otra mesa. Consulta global verificada sin controles de edición. |
