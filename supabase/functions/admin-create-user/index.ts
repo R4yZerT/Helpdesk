@@ -1,3 +1,4 @@
+import { isCommonPassword } from '../_shared/common-passwords.ts';
 // Edge Function: admin-create-user — cierre + cédula
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 
@@ -13,7 +14,6 @@ function corsHeaders(origin?: string): Record<string, string> {
 }
 function isEmail(v: string) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
 function isCedula(v: string) { return /^[0-9]{5,15}$/.test(v); }
-const COMMON_PASSWORDS = new Set(['password','123456','123456789','qwerty','12345678','12345','1234567','password1','123123','qwerty123','abc123','password123','admin','letmein','welcome','monkey','dragon','passw0rd','master','hello','freedom','whatever','qazwsx','trustno1','1234','1234567890','000000','1q2w3e4r','qwertyuiop','123qwe','zxcvbnm','superman','iloveyou','starwars','123321','654321','qwerty12345','password12','admin123','welcome123','login','princess','solo','qwerty1','baseball','football','jesus']);
 function stripAccents(s: string){ return s.normalize('NFD').replace(/[\u0300-\u036f]/g,''); }
 function containsAttr(pwLower: string, attr?: string){
   if(!attr) return false;
@@ -31,11 +31,12 @@ function hasRepetitionOrSequence(pw: string){
 }
 function validatePasswordNIST(pw: string, ctx:{email?:string;nombre?:string;rol?:string}){
   const reasons:string[]=[];
+  pw = pw.normalize('NFKC');
   const len=pw.length;
   if(len<8) reasons.push('Mínimo 8 caracteres');
   if(len>64) reasons.push('Máximo 64 caracteres');
   const lower=pw.toLowerCase();
-  if(COMMON_PASSWORDS.has(lower)) reasons.push('Contraseña muy común, elige otra');
+  if(isCommonPassword(pw)) reasons.push('Contraseña muy común, elige otra');
   if(hasRepetitionOrSequence(pw)) reasons.push('Evita repeticiones o secuencias (aaaa, 1234)');
   if(containsAttr(lower, ctx.email)) reasons.push('No debe contener tu correo');
   if(containsAttr(lower, ctx.nombre)) reasons.push('No debe contener tu nombre');
@@ -122,7 +123,7 @@ Deno.serve(async (req: Request) => {
   const fullName = (body.fullName ?? '').trim();
   const email = (body.email ?? '').trim().toLowerCase();
   const cedula = (body.cedula ?? '').trim();
-  const password = body.password ?? '';
+  const password = typeof body.password === 'string' ? body.password : '';
   const rolIn = (body.rol ?? '').trim().toLowerCase();
   const mesaId = body.mesaId ?? null;
 
