@@ -43,7 +43,7 @@ export async function fetchProfile(
     throw new Error(`Rol inválido en DB: ${(data as unknown as { rol: unknown }).rol}`);
   }
   const row = data as unknown as { id: string; full_name: string | null; rol: RolUsuario; mesa_id: number | null; activo: boolean; creado_en: string; cedula: string | null; telefono: string | null; avatar_url: string | null; email: string | null };
-  let email: string | null = (row as any).email ?? null;
+  let email: string | null = row.email ?? null;
   try {
     if (!email) {
       const { data: sessionData } = await supabase.auth.getSession();
@@ -96,7 +96,7 @@ export async function updateProfile(
   if ('telefono' in patch) clean.telefono = patch.telefono?.trim() ? patch.telefono.trim() : null;
   if ('avatar_url' in patch) clean.avatar_url = patch.avatar_url?.trim() ? patch.avatar_url.trim() : null;
   if (Object.keys(clean).length === 0) return fetchProfile(supabase, userId);
-  const { error } = await (supabase.from('profiles') as any).update(clean).eq('id', userId);
+  const { error } = await supabase.from('profiles').update(clean).eq('id', userId);
   if (error) throw error;
   // Sincronizar espejo en auth.users (lo que muestra el dashboard de Supabase):
   // el propio usuario sí puede actualizar su metadata (best-effort, no bloquea si falla)
@@ -119,7 +119,7 @@ export async function uploadAvatar(
 ): Promise<string> {
   const safe = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80) || 'avatar.jpg';
   const path = `${userId}/${Date.now()}-${safe}`;
-  const { error } = await supabase.storage.from('avatares').upload(path, file as any, { upsert: false, contentType: (file as any).type || 'image/jpeg' });
+  const { error } = await supabase.storage.from('avatares').upload(path, file, { upsert: false, contentType: file.type || 'image/jpeg' });
   if (error) throw error;
   const { data } = supabase.storage.from('avatares').getPublicUrl(path);
   const url = data.publicUrl;

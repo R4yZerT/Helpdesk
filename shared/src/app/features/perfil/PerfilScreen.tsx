@@ -32,7 +32,7 @@ export function PerfilScreen() {
   if (!profile) return <View style={s.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={{ color: theme.colors.muted, marginTop: 8 }}>Cargando perfil…</Text></View>;
 
   const onSave = async (patch: { nombre: string; email: string; telefono: string | null }) => {
-    await updateProfile(supabase as any, profile.id, { full_name: patch.nombre, email: patch.email, telefono: patch.telefono });
+    await updateProfile(supabase, profile.id, { full_name: patch.nombre, email: patch.email, telefono: patch.telefono });
     await refreshProfile();
   };
   // Paso 1: elige archivo, valida y pide confirmación
@@ -55,11 +55,11 @@ export function PerfilScreen() {
     if (!pendingFile) return;
     setUploading(true);
     try {
-      await uploadAvatar(supabase as any, profile.id, pendingFile.file, pendingFile.name);
+      await uploadAvatar(supabase, profile.id, pendingFile.file, pendingFile.name);
       await refreshProfile();
       setPendingFile(null);
       setFeedback({ visible: true, variant: 'success', title: 'Foto actualizada', message: 'Tu foto de perfil se cambió correctamente.' });
-    } catch (e: any) {
+    } catch (e: unknown) {
       setFeedback({ visible: true, variant: 'error', title: 'Error al subir foto', message: explainUserError(e) });
     } finally { setUploading(false); }
   };
@@ -76,7 +76,7 @@ export function PerfilScreen() {
 }
 const s = StyleSheet.create({
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.bg },
-  header: { maxWidth: 1000, alignSelf: 'center', width: '100%' as any, paddingHorizontal: 16, marginBottom: 4, gap: 4 },
+  header: { maxWidth: 1000, alignSelf: 'center', width: '100%', paddingHorizontal: 16, marginBottom: 4, gap: 4 },
   title: { fontSize: 26, fontWeight: '800', color: theme.colors.text },
   sub: { fontSize: 14, color: theme.colors.textSoft },
 });

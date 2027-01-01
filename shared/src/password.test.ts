@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { normalizePassword, validatePassword, validatePasswordSync, sha1HexUpper, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from './password.js';
+import { normalizePassword, validatePassword, validatePasswordSync, PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from './password.js';
 
 describe('password — NIST 800-63B', () => {
   it('rechaza <8 y >64', () => {
@@ -37,24 +37,7 @@ describe('password — NIST 800-63B', () => {
     expect(validatePasswordSync('K7#pL9!q2Xy', {}).ok).toBe(true);
   });
 
-  it('HIBP pwned fail-closed', async () => {
-    // Mock fetch que retorna pwned
-    const mockFetch = vi.fn(async () => ({
-      ok: true,
-      text: async () => {
-        // SHA1('password') = 5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8
-        // prefix 5BAA6, suffix incluye
-        const full = '5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8';
-        const suffix = full.slice(5);
-        return `${suffix}:3861493\nOTHER:2`;
-      },
-    } as unknown as Response));
-
-    // sha1 de "password" mockeado vía override subtle no necesario — testeamos flujo validatePassword con stub sha1HexUpper
-    // Para evitar crypto, testeamos check indirecto: password "password" debe fallar por sync ya (común), así que usamos uno que pase sync pero sea pwned
-    // Usamos "Abcdef12" que pasa sync, pero mockeamos sha1HexUpper para ese valor
-    const orig = await import('./password.js');
-    // No podemos mockear crypto fácilmente; testeamos hibpError path
+  it('rechaza la validación cuando falla la consulta a HIBP', async () => {
     const errFetch = vi.fn(async () => { throw new Error('network'); });
     const res = await validatePassword('K7#pL9!q2Xy', {}, errFetch as unknown as typeof fetch);
     expect(res.hibpError).toBeDefined();

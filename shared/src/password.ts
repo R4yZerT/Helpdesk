@@ -142,19 +142,12 @@ export function validatePasswordSync(password: string, ctx: PasswordContext = {}
 // SHA-1 en Web Crypto / Node — hex uppercase
 export async function sha1HexUpper(text: string): Promise<string> {
   const data = new TextEncoder().encode(text);
-  const buf: ArrayBuffer =
-    typeof crypto !== 'undefined' && (crypto as unknown as { subtle: SubtleCrypto }).subtle
-      ? await (crypto as unknown as { subtle: SubtleCrypto }).subtle.digest('SHA-1', data)
-      : await fallbackSha1(data);
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    throw new Error('SubtleCrypto no disponible para SHA-1');
+  }
+  const buf = await crypto.subtle.digest('SHA-1', data);
   const bytes = new Uint8Array(buf);
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-}
-
-// Fallback SHA-1 puro JS si subtle no disponible (tests)
-async function fallbackSha1(data: Uint8Array): Promise<ArrayBuffer> {
-  // Implementación mínima SHA-1 sin dependencias
-  // Usa WebCrypto si existe, si no, lanza
-  throw new Error('SubtleCrypto no disponible para SHA-1');
 }
 
 export type PwnedResult = { pwned: boolean; count: number };
