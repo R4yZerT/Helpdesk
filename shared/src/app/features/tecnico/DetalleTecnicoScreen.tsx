@@ -131,7 +131,13 @@ function DetalleTecnico({ id, navigation }: { id: string; navigation: Props['nav
   };
   const handleBack = navigation?.canGoBack?.() ? () => navigation.goBack?.()
     : profile?.rol === 'tecnico' && navigation ? returnToInbox : undefined;
+  const leavesSupervision = (mesaId: number | null) =>
+    profile?.rol === 'jefe' && profile.mesa_id !== null && profile.mesa_id !== mesaId;
   const onUpdated = (updated: Ticket) => {
+    if (leavesSupervision(updated.mesaId) && handleBack) {
+      handleBack();
+      return;
+    }
     if (profile?.rol === 'tecnico' && profile.id !== updated.usuarioId && profile.id !== updated.tecnicoAsignadoId) {
       returnToInbox();
       return;
@@ -161,7 +167,8 @@ function DetalleTecnico({ id, navigation }: { id: string; navigation: Props['nav
               ticketCategoriaId={ticket.categoriaId} ticketTecnicoAsignadoId={ticket.tecnicoAsignadoId}
               validadorId={profile?.id ?? null} mesas={mesas} categorias={categorias}
               onValidated={(feedback) => {
-                if (profile?.rol === 'tecnico' && feedback.finalMesaId !== ticket.mesaId && !isOwner) returnToInbox();
+                if (leavesSupervision(feedback.finalMesaId) && handleBack) handleBack();
+                else if (profile?.rol === 'tecnico' && feedback.finalMesaId !== ticket.mesaId && !isOwner) returnToInbox();
                 else void load();
               }} />
           </View>}
