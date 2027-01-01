@@ -15,7 +15,10 @@ export type ExportRow = {
 };
 
 // Acepta tanto Ticket (camelCase) como filas crudas de Supabase (snake_case)
-type RawRow = Partial<Ticket> & Record<string, unknown>;
+type ExportInput = Partial<Pick<Ticket, 'mesaId' | 'categoriaId' | 'creadoEn'>> & {
+  actualizadoEn?: string; numero?: number; id?: string | number; asunto?: string; estado?: string; prioridad?: string;
+  mesa_id?: number | null; categoria_id?: number; creado_en?: string; actualizado_en?: string;
+};
 
 function toNumber(v: unknown, fallback = 0): number {
   const n = Number(v);
@@ -23,10 +26,10 @@ function toNumber(v: unknown, fallback = 0): number {
 }
 
 export function ticketsToRows(
-  tickets: (Ticket | RawRow)[],
+  tickets: ExportInput[],
   mesaName?: (id: number | null) => string,
 ): ExportRow[] {
-  return tickets.map((t: any) => {
+  return tickets.map((t) => {
     const numero = toNumber(t.numero ?? t.id, 0);
     const asunto = String(t.asunto ?? '').replace(/\r?\n/g, ' ');
     const estado = String(t.estado ?? '');
@@ -34,7 +37,7 @@ export function ticketsToRows(
     // mesa: acepta mesaId (Ticket) o mesa_id (raw)
     const rawMesa = t.mesaId ?? t.mesa_id ?? null;
     const mesa: string | number =
-      mesaName && rawMesa != null ? mesaName(toNumber(rawMesa, rawMesa as number)) : (rawMesa ?? '—');
+      mesaName && rawMesa != null ? mesaName(toNumber(rawMesa, rawMesa)) : (rawMesa ?? '—');
     const categoria = toNumber(t.categoriaId ?? t.categoria_id, 0);
     const creado = String(t.creadoEn ?? t.creado_en ?? '');
     const actualizado = String(t.actualizadoEn ?? t.actualizado_en ?? creado);
@@ -43,9 +46,9 @@ export function ticketsToRows(
 }
 
 export function toCsv(rows: ExportRow[]): string {
-  const header = ['numero', 'asunto', 'estado', 'prioridad', 'mesa', 'categoria', 'creado', 'actualizado'];
+  const header: (keyof ExportRow)[] = ['numero', 'asunto', 'estado', 'prioridad', 'mesa', 'categoria', 'creado', 'actualizado'];
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lines = [header.map(esc).join(','), ...rows.map((r) => header.map((k) => esc((r as any)[k])).join(','))];
+  const lines = [header.map(esc).join(','), ...rows.map((r) => header.map((k) => esc(r[k])).join(','))];
   return lines.join('\r\n');
 }
 

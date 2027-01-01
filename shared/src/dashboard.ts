@@ -1,7 +1,7 @@
 // Dashboard queries — agregados para KPI/Donut/Prioridad/Evolución/Heatmap/Alertas
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EstadoTicket, PrioridadTicket } from './types.js';
-import { fetchDashboardTicketRows, fetchTicketsFiltrados, type DashboardQueryFilters } from './dashboard-repository.js';
+import { fetchDashboardTicketRows, type DashboardQueryFilters } from './dashboard-repository.js';
 import { calcularKpisDesdeTickets } from './dashboard-analytics.js';
 
 export { fetchTicketsFiltrados } from './dashboard-repository.js';
@@ -37,7 +37,7 @@ export type DashboardSnapshot = {
 /** Recupera cinco agregados con una sola ida a Postgres; conserva fallback legado. */
 export async function getDashboardSnapshot(client: SupabaseClient, f: DashboardFilters = {}): Promise<DashboardSnapshot> {
   try {
-    const { data, error } = await (client as any).rpc('dashboard_snapshot_filtrado', {
+    const { data, error } = await client.rpc('dashboard_snapshot_filtrado', {
       p_desde: f.desde ?? null,
       p_hasta: f.hasta ?? null,
       p_mesa_ids: f.mesaIds ?? null,
@@ -85,7 +85,7 @@ export async function getDashboardSnapshot(client: SupabaseClient, f: DashboardF
 export async function getKPIs(client: SupabaseClient, f: DashboardFilters = {}): Promise<Kpis> {
   // El RPC agrega dentro de Postgres y aplica todos los filtros activos.
   try {
-    const { data, error } = await (client as any).rpc('dashboard_kpis_filtrado', {
+    const { data, error } = await client.rpc('dashboard_kpis_filtrado', {
       p_desde: f.desde ?? null,
       p_hasta: f.hasta ?? null,
       p_mesa_ids: f.mesaIds ?? null,
@@ -110,8 +110,9 @@ export async function getKPIs(client: SupabaseClient, f: DashboardFilters = {}):
 export async function getStatsPorEstado(client: SupabaseClient, f: DashboardFilters = {}): Promise<StatsEstado> {
   try {
     if (tieneFiltrosNoSoportadosPorRpc(f)) throw new Error('El RPC aún no acepta todos los filtros');
-    const { data, error } = await (client as any).rpc('dashboard_por_estado', { p_desde: f.desde ?? null, p_hasta: f.hasta ?? null, p_mesa_ids: f.mesaIds ?? null, p_categoria_id: f.categoriaId ?? null });
-    if (!error && data) return (data as any[]).map((r) => ({ estado: r.estado as EstadoTicket, count: Number(r.cnt) }));
+    const { data, error } = await client.rpc('dashboard_por_estado', { p_desde: f.desde ?? null, p_hasta: f.hasta ?? null, p_mesa_ids: f.mesaIds ?? null, p_categoria_id: f.categoriaId ?? null });
+    type Row = { estado: EstadoTicket; cnt: number };
+    if (!error && data) return (data as Row[]).map((r) => ({ estado: r.estado, count: Number(r.cnt) }));
   } catch (_) { /* fallback local sin RPC */ }
   const data = await fetchDashboardTicketRows(client, 'estado', f);
   const map = new Map<string, number>();
@@ -122,8 +123,9 @@ export async function getStatsPorEstado(client: SupabaseClient, f: DashboardFilt
 export async function getStatsPorPrioridad(client: SupabaseClient, f: DashboardFilters = {}): Promise<StatsPrioridad> {
   try {
     if (tieneFiltrosNoSoportadosPorRpc(f)) throw new Error('El RPC aún no acepta todos los filtros');
-    const { data, error } = await (client as any).rpc('dashboard_por_prioridad', { p_desde: f.desde ?? null, p_hasta: f.hasta ?? null, p_mesa_ids: f.mesaIds ?? null, p_categoria_id: f.categoriaId ?? null });
-    if (!error && data) return (data as any[]).map((r) => ({ prioridad: r.prioridad as PrioridadTicket, count: Number(r.cnt) }));
+    const { data, error } = await client.rpc('dashboard_por_prioridad', { p_desde: f.desde ?? null, p_hasta: f.hasta ?? null, p_mesa_ids: f.mesaIds ?? null, p_categoria_id: f.categoriaId ?? null });
+    type Row = { prioridad: PrioridadTicket; cnt: number };
+    if (!error && data) return (data as Row[]).map((r) => ({ prioridad: r.prioridad, count: Number(r.cnt) }));
   } catch (_) { /* fallback local sin RPC */ }
   const data = await fetchDashboardTicketRows(client, 'prioridad', f);
   const map = new Map<string, number>();
@@ -135,8 +137,9 @@ export async function getEvolucionPorMesa(client: SupabaseClient, f: DashboardFi
   const dias = f.dias ?? 30;
   try {
     if (tieneFiltrosNoSoportadosPorRpc(f) || f.desde || f.hasta) throw new Error('El RPC aún no acepta todos los filtros');
-    const { data, error } = await (client as any).rpc('dashboard_evolucion', { p_dias: dias, p_mesa_ids: f.mesaIds ?? null, p_categoria_id: f.categoriaId ?? null });
-    if (!error && data) return (data as any[]).map((r) => ({ dia: String(r.dia).slice(0,10), mesaId: Number(r.mesa_id), count: Number(r.cnt) }));
+    const { data, error } = await client.rpc('dashboard_evolucion', { p_dias: dias, p_mesa_ids: f.mesaIds ?? null, p_categoria_id: f.categoriaId ?? null });
+    type Row = { dia: string; mesa_id: number; cnt: number };
+    if (!error && data) return (data as Row[]).map((r) => ({ dia: String(r.dia).slice(0,10), mesaId: Number(r.mesa_id), count: Number(r.cnt) }));
   } catch (_) { /* fallback local sin RPC */ }
   const desde = new Date();
   desde.setDate(desde.getDate() - dias);
@@ -166,8 +169,9 @@ function nivel(count: number): CargaCelda['nivel'] {
 export async function getCargaHoraria(client: SupabaseClient, f: DashboardFilters = {}): Promise<CargaCelda[]> {
   try {
     if (tieneFiltrosNoSoportadosPorRpc(f) || f.categoriaId) throw new Error('El RPC aún no acepta todos los filtros');
-    const { data, error } = await (client as any).rpc('dashboard_carga_horaria', { p_desde: f.desde ?? null, p_hasta: f.hasta ?? null, p_mesa_ids: f.mesaIds ?? null });
-    if (!error && data) return (data as any[]).map((r) => ({ dow: Number(r.dow), hour: Number(r.hour), count: Number(r.cnt), nivel: nivel(Number(r.cnt)) }));
+    const { data, error } = await client.rpc('dashboard_carga_horaria', { p_desde: f.desde ?? null, p_hasta: f.hasta ?? null, p_mesa_ids: f.mesaIds ?? null });
+    type Row = { dow: number; hour: number; cnt: number };
+    if (!error && data) return (data as Row[]).map((r) => ({ dow: Number(r.dow), hour: Number(r.hour), count: Number(r.cnt), nivel: nivel(Number(r.cnt)) }));
   } catch (_) { /* fallback local sin RPC */ }
   const data = await fetchDashboardTicketRows(client, 'creado_en', f);
   const bucket = new Map<string, number>();
@@ -191,8 +195,18 @@ export async function getPicosPrediccion(client: SupabaseClient, f: DashboardFil
   const dias = f.dias ?? 30;
   try {
     if (tieneFiltrosNoSoportadosPorRpc(f) || f.desde || f.hasta) throw new Error('El RPC aún no acepta todos los filtros');
-    const { data, error } = await (client as any).rpc('dashboard_picos_prediccion', { p_dias: dias, p_mesa_ids: f.mesaIds ?? null, p_categoria_id: f.categoriaId ?? null });
-    if (!error && data) return (data as any[]).map((r) => ({ dow: Number(r.dow), hour: Number(r.hour), mesaId: r.mesa_id != null ? Number(r.mesa_id) : null, mesaNombre: r.mesa_nombre ?? null, avgCnt: Number(r.avg_cnt), forecastCnt: Number(r.forecast_cnt), nivel: r.nivel as any, esPico: Boolean(r.es_pico) }));
+    const { data, error } = await client.rpc('dashboard_picos_prediccion', { p_dias: dias, p_mesa_ids: f.mesaIds ?? null, p_categoria_id: f.categoriaId ?? null });
+    type Row = {
+      dow: number;
+      hour: number;
+      mesa_id: number | null;
+      mesa_nombre: string | null;
+      avg_cnt: number;
+      forecast_cnt: number;
+      nivel: PicoPrediccion['nivel'];
+      es_pico: boolean;
+    };
+    if (!error && data) return (data as Row[]).map((r) => ({ dow: Number(r.dow), hour: Number(r.hour), mesaId: r.mesa_id != null ? Number(r.mesa_id) : null, mesaNombre: r.mesa_nombre ?? null, avgCnt: Number(r.avg_cnt), forecastCnt: Number(r.forecast_cnt), nivel: r.nivel, esPico: Boolean(r.es_pico) }));
   } catch (_) { /* fallback local sin RPC */ }
   // fallback: promedio histórico por dow/hour desde tickets (sin estacionalidad)
   const desde = new Date(); desde.setDate(desde.getDate() - dias);
@@ -225,8 +239,17 @@ export async function getPicosResumen(client: SupabaseClient, f: DashboardFilter
     if (!Number.isFinite(new Date(f.desde).getTime()) || Math.abs(new Date(f.desde).getTime() - inicioEsperado) > 86400000) return [];
   }
   try {
-    const { data, error } = await (client as any).rpc('dashboard_picos_resumen', { p_dias: dias, p_mesa_ids: f.mesaIds ?? null });
-    if (!error && data) return (data as any[]).map((r)=>({ mesaId:r.mesa_id!=null?Number(r.mesa_id):null, mesaNombre:r.mesa_nombre??null, avgDia:Number(r.avg_dia), forecast7d:Number(r.forecast_7d), forecast30d:Number(r.forecast_30d), peakHour:r.peak_hour!=null?Number(r.peak_hour):null, peakDow:r.peak_dow!=null?Number(r.peak_dow):null }));
+    const { data, error } = await client.rpc('dashboard_picos_resumen', { p_dias: dias, p_mesa_ids: f.mesaIds ?? null });
+    type Row = {
+      mesa_id: number | null;
+      mesa_nombre: string | null;
+      avg_dia: number;
+      forecast_7d: number;
+      forecast_30d: number;
+      peak_hour: number | null;
+      peak_dow: number | null;
+    };
+    if (!error && data) return (data as Row[]).map((r)=>({ mesaId:r.mesa_id!=null?Number(r.mesa_id):null, mesaNombre:r.mesa_nombre??null, avgDia:Number(r.avg_dia), forecast7d:Number(r.forecast_7d), forecast30d:Number(r.forecast_30d), peakHour:r.peak_hour!=null?Number(r.peak_hour):null, peakDow:r.peak_dow!=null?Number(r.peak_dow):null }));
   } catch (_) { /* fallback local sin RPC */ }
   return [];
 }
@@ -236,8 +259,18 @@ export async function getPatronesCategoria(client: SupabaseClient, f: DashboardF
     if (tieneFiltrosNoSoportadosPorRpc(f) || f.categoriaId || f.hasta || f.desde) {
       throw new Error('El RPC aún no acepta todos los filtros');
     }
-    const { data, error } = await (client as any).rpc('dashboard_patrones_categoria', { p_dias: dias, p_mesa_ids: f.mesaIds ?? null });
-    if (!error && data) return (data as any[]).map((r)=>({ categoriaId:Number(r.categoria_id), subcategoria:r.subcategoria, dominio:r.dominio, cntActual:Number(r.cnt_actual), cntPrevio:Number(r.cnt_previo), variacionPct:Number(r.variacion_pct), sharePct:Number(r.share_pct), tendencia:String(r.tendencia) }));
+    const { data, error } = await client.rpc('dashboard_patrones_categoria', { p_dias: dias, p_mesa_ids: f.mesaIds ?? null });
+    type Row = {
+      categoria_id: number;
+      subcategoria: string;
+      dominio: string;
+      cnt_actual: number;
+      cnt_previo: number;
+      variacion_pct: number;
+      share_pct: number;
+      tendencia: string;
+    };
+    if (!error && data) return (data as Row[]).map((r)=>({ categoriaId:Number(r.categoria_id), subcategoria:r.subcategoria, dominio:r.dominio, cntActual:Number(r.cnt_actual), cntPrevio:Number(r.cnt_previo), variacionPct:Number(r.variacion_pct), sharePct:Number(r.share_pct), tendencia:String(r.tendencia) }));
   } catch (_) { /* fallback local sin RPC */ }
   // fallback paginado: compara periodos sin truncar resultados ni omitir filtros.
   const ahora = new Date();
@@ -256,16 +289,22 @@ export async function getPatronesCategoria(client: SupabaseClient, f: DashboardF
   for(const r of filasPrevias) cp.set(r.categoria_id,(cp.get(r.categoria_id)??0)+1);
   const totalAct=[...ca.values()].reduce((s,n)=>s+n,0)||1; const ids=new Set([...ca.keys(),...cp.keys()]);
   // nombres: intentar fetch
-  const names=new Map<number,{subcategoria:string,dominio:string}>(); try{ const {data: cats}=await (client.from('ticket_categories').select('id,subcategoria,dominio') as any); for(const c of (cats??[]) as any[]) names.set(c.id,{subcategoria:c.subcategoria??String(c.id),dominio:c.dominio}); }catch(_){ /* sin nombres: usa id */ }
+  const names = new Map<number, { subcategoria: string; dominio: string }>();
+  try {
+    const { data: cats } = await client.from('ticket_categories').select('id,subcategoria,dominio');
+    for (const c of cats ?? []) {
+      names.set(c.id, { subcategoria: c.subcategoria ?? String(c.id), dominio: c.dominio });
+    }
+  } catch { /* sin nombres: usa id */ }
   const out:PatronCategoria[]=[]; for(const id of ids){ const act=ca.get(id)??0, prev=cp.get(id)??0; const vari= prev===0? (act>0?100:0) : Number(((act-prev)/prev*100).toFixed(1)); const share=Number((act/totalAct*100).toFixed(1)); let tendencia='estable'; if(act===0) tendencia='sin_demanda'; else if(prev===0&&act>=5) tendencia='nueva_alta'; else if(prev>0&&act/prev>=1.5) tendencia='al_alza'; else if(prev>0&&act/prev<=0.6) tendencia='a_la_baja'; const n=names.get(id)??{subcategoria:String(id),dominio:'—'}; out.push({categoriaId:id, subcategoria:n.subcategoria, dominio:n.dominio, cntActual:act, cntPrevio:prev, variacionPct:vari, sharePct:share, tendencia}); }
   return out.sort((a,b)=>b.cntActual-a.cntActual).slice(0,30);
 }
 
-export async function generarAlertasIA(client: any): Promise<number> {
+export async function generarAlertasIA(client: SupabaseClient): Promise<number> {
   const { data, error } = await client.rpc('generar_alertas_ia');
   if (error) throw new Error(error.message);
   if (Array.isArray(data)) return Number(data[0]?.insertados ?? 0);
-  return Number((data as any)?.insertados ?? 0);
+  return Number(data?.insertados ?? 0);
 }
 
 // ── Pronóstico ML (tabla pronosticos_picos; [] si la migración aún no se aplicó) ──
@@ -277,7 +316,11 @@ export type PronosticoDia = {
 };
 const SELECT_PRONOSTICO = 'fecha,serie,forecast,nivel,es_pico,modelo_version,lo,hi,generado_en';
 const SELECT_PRONOSTICO_LEGACY = 'fecha,serie,forecast,nivel,es_pico,modelo_version';
-function mapearPronosticoDia(r: any): PronosticoDia {
+type PronosticoRow = {
+  fecha: string; serie: string; forecast: number; nivel: string; es_pico: boolean;
+  modelo_version: string | null; lo?: number | null; hi?: number | null; generado_en?: string | null;
+};
+function mapearPronosticoDia(r: PronosticoRow): PronosticoDia {
   return {
     fecha: String(r.fecha).slice(0, 10), serie: r.serie, forecast: Number(r.forecast),
     nivel: r.nivel, esPico: Boolean(r.es_pico), modeloVersion: r.modelo_version ?? null,
@@ -290,17 +333,20 @@ export async function getPronosticoSemanal(client: SupabaseClient): Promise<Pron
     const hoy = new Date().toISOString().slice(0, 10);
     // `from()` fresco por intento: no se reusa el builder entre el select con
     // rangos y el fallback legacy (postgrest-js muta el builder en cada llamada).
-    const pedir = (cols: string) => (client.from('pronosticos_picos') as any)
-      .select(cols).gte('fecha', hoy).order('fecha', { ascending: true }).limit(28);
-    let { data, error } = await pedir(SELECT_PRONOSTICO);
+    const pedir = (legacy = false) => {
+      const table = client.from('pronosticos_picos');
+      const query = legacy ? table.select(SELECT_PRONOSTICO_LEGACY) : table.select(SELECT_PRONOSTICO);
+      return query.gte('fecha', hoy).order('fecha', { ascending: true }).limit(28);
+    };
+    let { data, error } = await pedir();
     if (error) {
       // Compatibilidad: BD sin la migración de rangos (sin columnas lo/hi/generado_en)
-      const legacy = await pedir(SELECT_PRONOSTICO_LEGACY);
+      const legacy = await pedir(true);
       data = legacy.data;
       error = legacy.error;
     }
     if (error || !data) return [];
-    return (data as any[]).map(mapearPronosticoDia);
+    return data.map(mapearPronosticoDia);
   } catch (_) { return []; }
 }
 
@@ -351,7 +397,7 @@ export function estadoFrescuraPronostico(
   return { estado, generadoEn, edadDias: Math.round(edadDias * 10) / 10 };
 }
 
-export async function marcarAlertaIA(client: any, id: number, estado: 'vista' | 'resuelta'): Promise<void> {
+export async function marcarAlertaIA(client: SupabaseClient, id: number, estado: 'vista' | 'resuelta'): Promise<void> {
   const { data, error } = await client.from('alertas_ia').update({ estado }).eq('id', id).select('id');
   if (error) throw new Error(error.message);
   if (data?.length !== 1) throw new Error('No se pudo actualizar la alerta. Actualiza la lista.');
@@ -364,7 +410,7 @@ export async function listAlertasIA(client: SupabaseClient, opts: { estado?: str
   if (error) {
     throw new Error(error.message);
   }
-  return ((data ?? []) as any[]).map((r) => ({ id: r.id, tipo: r.tipo, mensaje: r.mensaje, severidad: r.severidad, estado: r.estado, creadoEn: r.creado_en, mesaId: r.mesa_id }));
+  return (data ?? []).map((r) => ({ id: r.id, tipo: r.tipo, mensaje: r.mensaje, severidad: r.severidad, estado: r.estado, creadoEn: r.creado_en, mesaId: r.mesa_id }));
 }
 
 // ── Telemetría IA (vista metricas_ia_feedback; [] si la migración aún no se aplicó) ──
@@ -375,11 +421,11 @@ export type MetricaIaFuente = {
 };
 export async function getMetricasIaFeedback(client: SupabaseClient): Promise<MetricaIaFuente[]> {
   try {
-    const { data, error } = await (client.from('metricas_ia_feedback') as any)
+    const { data, error } = await client.from('metricas_ia_feedback')
       .select('fuente,total,pendientes,confirmadas,corregidas,precision_validada,confianza_promedio')
       .order('total', { ascending: false });
     if (error || !data) return [];
-    return (data as any[]).map((r) => ({
+    return data.map((r) => ({
       fuente: String(r.fuente), total: Number(r.total), pendientes: Number(r.pendientes),
       confirmadas: Number(r.confirmadas), corregidas: Number(r.corregidas),
       precisionValidada: r.precision_validada != null ? Number(r.precision_validada) : null,
