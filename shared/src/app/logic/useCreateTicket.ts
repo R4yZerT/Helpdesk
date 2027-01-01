@@ -71,7 +71,8 @@ export function useCreateTicket(onDone?: () => void) {
     let cancelado = false;
     debounceRef.current = setTimeout(() => {
       void (async () => {
-        const res = await predecirCategoria(texto, { categorias, mesas });
+        const prediction = await predecirCategoria(texto, { categorias, mesas });
+        const res = prediction?.mesaId == null ? null : prediction;
         if (cancelado) return;
         textoSugeridoRef.current = texto;
         setSugerencia(res);

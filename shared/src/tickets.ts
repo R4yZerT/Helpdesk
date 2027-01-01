@@ -1,3 +1,4 @@
+import type { DominioCategoria } from './categorias.js';
 import type { PrediccionCategoria } from './ia.js';
 import { ticketDateBounds } from './date-range.js';
 // RF-06/08/09 — Tipos, validación, listado paginado y detalle paralelo (Calidad: Performance/Seguridad/Usabilidad)
@@ -79,6 +80,7 @@ export type TicketCategoria = {
 };
 
 export type Mesa = {
+  dominio_categoria?: DominioCategoria | null;
   id: number;
   nombre: string;
   activa: boolean;
@@ -283,7 +285,7 @@ export async function fetchCategorias(client: SupabaseClient): Promise<TicketCat
 }
 
 export async function fetchMesas(client: SupabaseClient): Promise<Mesa[]> {
-  const { data, error } = await client.from('mesas').select('id,nombre,activa').eq('activa', true).order('nombre');
+  const { data, error } = await client.from('mesas').select('id,nombre,activa,dominio_categoria').eq('activa', true).order('nombre');
   if (error) throw new Error(error.message);
   return (data ?? []) as Mesa[];
 }

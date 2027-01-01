@@ -1,11 +1,10 @@
-import { getMesaNombrePorDominio } from './ia.js';
-import { normalizarNombre } from './types.js';
+import { resolverMesaId } from './ia.js';
+import type { Mesa } from './tickets.js';
 
 export function matchesDashboardMesa(
-  dominio: string, mesaIds: number[], mesas: { id: number; nombre: string }[],
+  dominio: string, mesaIds: number[], mesas: Pick<Mesa, 'id' | 'nombre' | 'dominio_categoria'>[],
 ): boolean {
   if (!mesaIds.length) return true;
-  const name = getMesaNombrePorDominio(dominio);
-  return name !== null && mesas.some(m =>
-    mesaIds.includes(m.id) && normalizarNombre(m.nombre) === normalizarNombre(name));
+  const id = resolverMesaId(dominio, mesas);
+  return id !== null && mesaIds.includes(id);
 }

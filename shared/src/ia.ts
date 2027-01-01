@@ -6,7 +6,7 @@
 // - Las reglas apuntan a NOMBRES canónicos (dominio + subcategoría), nunca a IDs.
 // - Cada predicción se resuelve contra el catálogo vivo (categorías/mesas de BD).
 // - La prioridad sale del mapa por nombre en types.ts.
-// - La mesa se resuelve por NOMBRE de mesa (IDs reales, no 1..4 fijos).
+// - La mesa se resuelve por su vínculo persistente con el dominio.
 // Fuente primaria: micro-API BETO (ml/src/serve.py); fallback: reglas locales.
 
 import type { PrioridadTicket } from './types.js';
@@ -31,7 +31,7 @@ export function getMesaNombrePorDominio(dominio: string): string | null {
 }
 
 // Compatibilidad con los IDs de mesa 1..4 del seed inicial.
-// Para crear tickets se prefiere resolverMesaId (por nombre, con IDs reales).
+// Solo para consumidores históricos. Las pantallas usan resolverMesaId.
 export function getMesaIdPorDominio(dominio: string): number | null {
   switch (normalizarNombre(dominio)) {
     case 'tic': return 1; // TIC
@@ -43,14 +43,17 @@ export function getMesaIdPorDominio(dominio: string): number | null {
   }
 }
 
-// Resuelve el ID real de la mesa buscando por nombre; fallback al mapeo legacy.
-export function resolverMesaId(dominio: string, mesas: Mesa[]): number | null {
-  const esperado = getMesaNombrePorDominio(dominio);
-  if (esperado) {
-    const mesa = mesas.find((m) => normalizarNombre(m.nombre) === normalizarNombre(esperado));
-    if (mesa) return mesa.id;
+// Un vínculo nulo es explícito. Solo los catálogos antiguos sin columna usan nombres.
+export function resolverMesaId(dominio: string, mesas: Pick<Mesa, 'id' | 'nombre' | 'dominio_categoria'>[]): number | null {
+  const key = normalizarNombre(dominio);
+  const domain = key === 'eapsa' ? 'general' : key;
+  if (mesas.some(m => m.dominio_categoria !== undefined)) {
+    return mesas.find(m => m.dominio_categoria === domain)?.id ?? null;
   }
-  return getMesaIdPorDominio(dominio);
+  const name = getMesaNombrePorDominio(domain);
+  if (!name) return null;
+  const matches = mesas.filter(m => normalizarNombre(m.nombre) === normalizarNombre(name));
+  return matches.length === 1 ? matches[0].id : null;
 }
 
 // Prioridad por categoría viva (por nombre); ID desconocido -> 'media'.

@@ -58,7 +58,7 @@ export async function listMesasPaginated(
   const pageSize = params.pageSize ?? 20;
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
-  let q = supabase.from('mesas').select('id, nombre, activa', { count: 'exact' });
+  let q = supabase.from('mesas').select('id, nombre, activa, dominio_categoria', { count: 'exact' });
   if (params.search?.trim()) q = q.ilike('nombre', `%${params.search.trim()}%`);
   if (typeof params.activa === 'boolean') q = q.eq('activa', params.activa);
   if (params.secretariaId != null) q = q.eq('id', params.secretariaId);
@@ -69,7 +69,7 @@ export async function listMesasPaginated(
 }
 
 export async function getMesaById(supabase: SupabaseClient, id: number): Promise<Mesa | null> {
-  const { data, error } = await supabase.from('mesas').select('id, nombre, activa').eq('id', id).single();
+  const { data, error } = await supabase.from('mesas').select('id, nombre, activa, dominio_categoria').eq('id', id).single();
   if (error) {
     if ((error as { code?: string }).code === 'PGRST116') return null;
     throw error;
@@ -83,7 +83,7 @@ export async function createMesa(supabase: SupabaseClient, input: CreateMesaInpu
   const { data, error } = await supabase
     .from('mesas')
     .insert({ nombre: input.nombre.trim() })
-    .select('id, nombre, activa')
+    .select('id, nombre, activa, dominio_categoria')
     .single();
   if (error) {
     if ((error as { code?: string }).code === '23505' || /duplicate|unique/i.test(error.message)) {
@@ -105,7 +105,7 @@ export async function updateMesa(
   if (patch.nombre !== undefined) payload.nombre = patch.nombre.trim();
   if (patch.activa !== undefined) payload.activa = patch.activa;
   if (!Object.keys(payload).length) throw new Error('Sin cambios');
-  const { data, error } = await supabase.from('mesas').update(payload).eq('id', id).select('id, nombre, activa').single();
+  const { data, error } = await supabase.from('mesas').update(payload).eq('id', id).select('id, nombre, activa, dominio_categoria').single();
   if (error) {
     if ((error as { code?: string }).code === '23505' || /duplicate|unique/i.test(error.message)) {
       throw new Error('Ya existe una mesa con ese nombre');

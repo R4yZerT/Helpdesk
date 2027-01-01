@@ -145,8 +145,26 @@ describe('resolverMesaId', () => {
     expect(resolverMesaId('infraestructura', mesas)).toBe(33);
     expect(resolverMesaId('comunicaciones', mesas)).toBe(22);
   });
-  it('fallback legacy cuando el dominio no existe en catálogo', () => {
+  it('reconoce EAPSA y descarta dominios desconocidos', () => {
     expect(resolverMesaId('general', mesas)).toBe(44); // EAPSA en catálogo
     expect(resolverMesaId('desconocido', mesas)).toBeNull(); // dominio desconocido + sin mesas match
+  });
+});
+describe('RF-06/32 vínculo persistente del catálogo', () => {
+  const catalogo: Mesa[] = [
+    { id: 1, nombre: 'TIC', activa: true, dominio_categoria: null },
+    { id: 22, nombre: 'Mesa renombrada', activa: true, dominio_categoria: 'tic' },
+    { id: 2, nombre: 'Otra', activa: true, dominio_categoria: 'general' },
+  ];
+  it('prioriza la relación real incluso con nombres e IDs engañosos', () => {
+    expect(resolverMesaId('tic', catalogo)).toBe(22);
+    expect(resolverMesaId('general', catalogo)).toBe(2);
+    expect(resolverMesaId('eapsa', catalogo)).toBe(2);
+  });
+  it('nunca asigna una dependencia por posición ni por un vínculo nulo', () => {
+    expect(resolverMesaId('tic', catalogo.slice(0, 1))).toBeNull();
+    expect(resolverMesaId('comunicaciones', catalogo)).toBeNull();
+    expect(resolverMesaId('tic', [])).toBeNull();
+    expect(resolverMesaId('tic', [{ id: 1, nombre: 'Otra' }])).toBeNull();
   });
 });
