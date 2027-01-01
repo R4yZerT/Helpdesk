@@ -33,7 +33,7 @@ function AdminUsersHome({ navigation }: NativeStackScreenProps<AdminStackParamLi
   const { profile } = useAuth();
   return (
     <View style={{ flex: 1 }}>
-      {profile?.rol === 'administrador' && profile.mesa_id == null ? (
+      {profile?.rol === 'administrador' && profile.activo ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', backgroundColor: theme.colors.surface }}>
           {(['Mesas', 'Categorias'] as const).map(route => (
             <Pressable key={route} accessibilityRole="button" onPress={() => navigation.navigate(route)}

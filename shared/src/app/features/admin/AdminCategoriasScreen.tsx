@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { useAppServices } from '../../services.js';
+import { getMesaById } from '../../../mesas.js';
 import { useAdminCategorias } from '../../logic/useAdminCategorias.js';
 // RF-32 — Admin: categorías maestras ticket_categories
 import { ActivityIndicator,FlatList,Modal,Pressable,RefreshControl,StyleSheet,Text,TextInput,View } from 'react-native';
@@ -12,6 +15,44 @@ function pillDominio(d: string) {
 }
 
 export function AdminCategoriasScreen() {
+  const { profile } = useAppServices();
+  if (!profile?.activo || profile.rol !== 'administrador') return <Text>Acceso restringido</Text>;
+  const key = [profile.id, profile.mesa_id].join('/');
+  return profile.mesa_id === null
+    ? <Catalogo key={key} dominioForMesa={null} />
+    : <CatalogoAsignado key={key} mesaId={profile.mesa_id} />;
+}
+
+function CatalogoAsignado({ mesaId }: { mesaId: number }) {
+  const { supabase } = useAppServices();
+  const [revision, setRevision] = useState(0);
+  const [scope, setScope] = useState<{ dominio: DominioCategoria } | { error: string } | null>(null);
+  useEffect(() => {
+    let active = true;
+    getMesaById(supabase, mesaId).then(mesa => {
+      if (!active) return;
+      setScope(mesa?.activa && mesa.dominio_categoria
+        ? { dominio: mesa.dominio_categoria }
+        : { error: 'Tu dependencia no tiene un catálogo activo. Consulta al administrador general.' });
+    }).catch(() => {
+      if (active) setScope({ error: 'No se pudo consultar tu dependencia.' });
+    });
+    return () => { active = false; };
+  }, [mesaId, supabase, revision]);
+
+  if (!scope) return <View style={s.center}><ActivityIndicator /><Text>Consultando dependencia…</Text></View>;
+  if ('error' in scope) return (
+    <View style={s.center}>
+      <Text accessibilityRole="alert" style={s.error}>{scope.error}</Text>
+      <Pressable accessibilityRole="button" onPress={() => { setScope(null); setRevision(n => n + 1); }}>
+        <Text style={s.clearText}>Reintentar</Text>
+      </Pressable>
+    </View>
+  );
+  return <Catalogo dominioForMesa={scope.dominio} />;
+}
+
+function Catalogo({ dominioForMesa }: { dominioForMesa: DominioCategoria | null }) {
   const {
     isGeneralAdmin,
     q,
@@ -55,8 +96,7 @@ export function AdminCategoriasScreen() {
     submitCreate,
     openEdit,
     submitEdit,
-    dominioForMesa,
-  } = useAdminCategorias();
+  } = useAdminCategorias(dominioForMesa);
   const renderItem = ({ item }: { item: TicketCategoria }) => {
     const p = pillDominio(item.dominio);
     return (
@@ -124,7 +164,7 @@ export function AdminCategoriasScreen() {
           {isGeneralAdmin ? (
             <FilterDropdown label="Dependencia" value={formDominio as never} onSelect={(v) => setFormDominio(v as never)} options={DOMINIOS.map((d) => ({ value: d as unknown as never, label: formatDominio(d as DominioCategoria) }))} />
           ) : (
-            <View style={s.lockedPill}><Text style={s.lockedText}>{formatDominio(dominioForMesa ?? 'tic')}</Text></View>
+            <View style={s.lockedPill}><Text style={s.lockedText}>{formatDominio(formDominio)}</Text></View>
           )}
           <Text style={s.label}>Subcategoría *</Text><TextInput value={formSub} onChangeText={setFormSub} placeholder="Ej. Redes y conectividad" placeholderTextColor={theme.colors.mutedSoft} style={s.input} />
           <Text style={s.label}>Orden</Text><TextInput value={formOrden} onChangeText={(t) => setFormOrden(t.replace(/[^0-9-]/g, ''))} placeholder="0" keyboardType="number-pad" style={s.input} />
@@ -144,7 +184,7 @@ export function AdminCategoriasScreen() {
           {isGeneralAdmin ? (
             <FilterDropdown label="Dependencia" value={formDominio as never} onSelect={(v) => setFormDominio(v as never)} options={DOMINIOS.map((d) => ({ value: d as unknown as never, label: formatDominio(d as DominioCategoria) }))} />
           ) : (
-            <View style={s.lockedPill}><Text style={s.lockedText}>{formatDominio(dominioForMesa ?? 'tic')}</Text></View>
+            <View style={s.lockedPill}><Text style={s.lockedText}>{formatDominio(formDominio)}</Text></View>
           )}
           <Text style={s.label}>Subcategoría *</Text><TextInput value={formSub} onChangeText={setFormSub} style={s.input} />
           <Text style={s.label}>Orden</Text><TextInput value={formOrden} onChangeText={(t) => setFormOrden(t.replace(/[^0-9-]/g, ''))} keyboardType="number-pad" style={s.input} />

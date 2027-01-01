@@ -1,4 +1,4 @@
-// H16 — admin usuarios: lista + export (solo lectura).
+// H16 — admin usuarios: lista, exportación y ámbito de configuración.
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { credenciales, loginComo } from './helpers';
@@ -37,4 +37,43 @@ test('admin lista usuarios y descarga CSV de tickets de su dependencia', async (
   const contenido = await readFile(ruta!, 'utf8');
   const encabezado = contenido.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0];
   expect(encabezado).toBe('"numero","asunto","estado","prioridad","tecnico"');
+});
+
+test('RF-30/32 consulta dependencias y nunca usa TIC por defecto', async ({ page }) => {
+  await loginComo(page, C!.user, C!.pass);
+  await page.getByText('DEPENDENCIAS', { exact: true }).click();
+  await expect(page.getByText(/Consulta de dependencias.*Solo lectura/)).toBeVisible();
+  await page.getByLabel('Buscar mesas').fill('TIC');
+  await expect(page.getByText('TIC', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Crear mesa')).toHaveCount(0);
+  await expect(page.getByText('EDITAR', { exact: true })).toHaveCount(0);
+  await page.getByText('CATEGORÍAS', { exact: true }).click();
+  if (process.env.E2E_LOCAL_SUPABASE === '1') {
+    await page.getByText('+ Nueva categoría', { exact: true }).click();
+    await expect(page.getByText('General', { exact: true }).last()).toBeVisible();
+    const endpoint = new URL(process.env.EXPO_PUBLIC_SUPABASE_URL!);
+    expect(['127.0.0.1', 'localhost']).toContain(endpoint.hostname);
+    await page.getByPlaceholder('Ej. Redes y conectividad').fill('Prueba local ' + Date.now());
+    const creation = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/rest/v1/ticket_categories'));
+    await page.getByText('Crear', { exact: true }).click();
+    const response = await creation;
+    expect(response.ok()).toBeTruthy();
+    const data = await response.json();
+    expect((Array.isArray(data) ? data[0] : data).dominio).toBe('general');
+  } else if (process.env.E2E_UNMAPPED_ADMIN === '1') {
+    await expect(page.getByText(/Tu dependencia no tiene un catálogo activo/)).toBeVisible();
+    await expect(page.getByText('+ Nueva categoría')).toHaveCount(0);
+    await expect(page.getByText('CSV', { exact: true })).toHaveCount(0);
+  }
+});
+
+test('RF-29 el administrador general conserva gestión de dependencias y categorías', async ({ page }) => {
+  const general = credenciales('E2E_GENERAL');
+  test.skip(!general, 'Requiere administrador general de pruebas');
+  await loginComo(page, general!.user, general!.pass);
+  await page.getByText('DEPENDENCIAS', { exact: true }).click();
+  await expect(page.getByLabel('Crear mesa')).toBeVisible();
+  await page.getByText('CATEGORÍAS', { exact: true }).click();
+  await page.getByText('+ Nueva categoría', { exact: true }).click();
+  await expect(page.getByPlaceholder('Ej. Redes y conectividad')).toBeVisible();
 });

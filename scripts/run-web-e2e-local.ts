@@ -40,11 +40,13 @@ async function run() {
   const technician = await createActor('tecnico', 'Técnico E2E');
   const manager = await createActor('jefe', 'Jefe E2E');
   const admin = await createActor('admin', 'Administrador E2E');
+  const general = await createActor('general', 'Administrador general E2E');
   const { data: other } = await service.from('mesas').select('id')
-    .neq('id', mesa.id).eq('activa', true).limit(1).single();
+    .eq('dominio_categoria', 'general').eq('activa', true).single();
   if (!other) throw new Error('Se requieren dos mesas activas.');
   for (const [actor, rol, mesaId] of [
     [technician, 'tecnico', mesa.id], [manager, 'jefe', mesa.id], [admin, 'administrador', other.id],
+    [general, 'administrador', null],
   ] as const) {
     const { error } = await service.from('profiles')
       .update({ rol, mesa_id: mesaId }).eq('id', actor.id).select('id').single();
@@ -70,6 +72,8 @@ async function run() {
       E2E_JEFE_PASS: manager.password,
       E2E_ADMIN_USER: admin.email,
       E2E_ADMIN_PASS: admin.password,
+      E2E_GENERAL_USER: general.email,
+      E2E_GENERAL_PASS: general.password,
       E2E_SCOPE_MESA: String(mesa.id),
       E2E_SCOPE_OTHER: String(other.id),
       E2E_TEST_USER: requester.email,
