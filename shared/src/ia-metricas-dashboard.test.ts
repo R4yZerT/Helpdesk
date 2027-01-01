@@ -1,7 +1,6 @@
 import { readAppSource } from './app-source.test-utils.js';
 // Tarjeta métricas BETO en dashboard jefe — regresión.
 // Si alguien elimina el fetch, la tarjeta o el render en web/móvil, este test falla.
-import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { getMetricasIaFeedback } from './dashboard.js';
 
@@ -9,14 +8,22 @@ function repo(rel: string): string {
   return readAppSource(new URL(`../../${rel}`, import.meta.url));
 }
 
-function fakeClient(rows: any[] | null, error: any = null) {
+type MetricsRow = {
+  fuente: string; total: number; pendientes: number; confirmadas: number; corregidas: number;
+  precision_validada: number | null; confianza_promedio: number | null;
+};
+
+function fakeClient(rows: MetricsRow[] | null, error: { message: string } | Error | null = null) {
   return {
-    from: vi.fn(() => ({
-      select: vi.fn(() => ({
-        order: vi.fn(async () => ({ data: rows, error })),
-      })),
-    })),
-  } as any;
+    from: vi.fn(() => {
+      if (error instanceof Error) throw error;
+      return {
+        select: vi.fn(() => ({
+          order: vi.fn(async () => ({ data: rows, error })),
+        })),
+      };
+    }),
+  } as unknown as Parameters<typeof getMetricasIaFeedback>[0];
 }
 
 describe('getMetricasIaFeedback', () => {
@@ -32,7 +39,7 @@ describe('getMetricasIaFeedback', () => {
 
   it('retorna [] ante error o excepción (vista aún sin migrar)', async () => {
     expect(await getMetricasIaFeedback(fakeClient(null, { message: 'relation does not exist' }))).toEqual([]);
-    expect(await getMetricasIaFeedback({ from: () => { throw new Error('off'); } } as any)).toEqual([]);
+    expect(await getMetricasIaFeedback(fakeClient(null, new Error('off')))).toEqual([]);
   });
 });
 

@@ -1,6 +1,5 @@
 import { readAppSource } from './app-source.test-utils.js';
 import React from 'react';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as TestRenderer from 'react-test-renderer';

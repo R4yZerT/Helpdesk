@@ -1,6 +1,5 @@
 import { readAppSource } from './app-source.test-utils.js';
 // Regresión de layout compartido: ScreenHeader renderiza y navegadores no duplican tokens.
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import * as React from 'react';

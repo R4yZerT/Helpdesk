@@ -6,19 +6,6 @@ import {
   type TicketIaFeedback,
 } from './ia-feedback.js';
 
-function clienteMock(handlers: Record<string, (arg?: unknown) => unknown>) {
-  // Cadena mínima from().select/update/insert/eq/single/maybeSingle
-  const api: Record<string, unknown> = {};
-  api.from = vi.fn((_tabla: string) => api);
-  api.select = vi.fn((_cols?: string) => api);
-  api.update = vi.fn((_payload: unknown) => api);
-  api.insert = vi.fn((_payload: unknown) => api);
-  api.eq = vi.fn((_col: string, _val: unknown) => api);
-  api.maybeSingle = vi.fn(async () => handlers.maybeSingle?.());
-  api.single = vi.fn(async () => handlers.single?.());
-  return api as never;
-}
-
 const base: TicketIaFeedback = {
   ticketId: 't1',
   sugeridoMesaId: 11,
