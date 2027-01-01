@@ -1,16 +1,22 @@
+import { useAppServices } from '../../services.js';
 import { PAGE_SIZE,useAdminMesas } from '../../logic/useAdminMesas.js';
 // RF-29 / RF-30 — Admin: crear y gestionar DEPENDENCIAS (antes mesas)
 // Módulo Dependencias: CRUD de dependencias. RLS mesa:write.
 // Stitch tokens: #0E87E2 / #FD7C06 / bg #F6F8FB / surface #FFF / border #E2E8F0
 import { FlatList,Modal,Pressable,RefreshControl,StyleSheet,Text,TextInput,View } from 'react-native';
-import { Card,EmptyState,FeedbackModal,FilterDropdown,FilterToolbar,ListFooter,ListLoading,ScreenHeader,theme,type Mesa } from '../../../index.js';
+import { Card,formatDominio,EmptyState,FeedbackModal,FilterDropdown,FilterToolbar,ListFooter,ListLoading,ScreenHeader,theme,type Mesa } from '../../../index.js';
 import { MesaEquipoModal } from './MesaEquipoModal';
 
 
 
 export function AdminMesasScreen() {
+  const { profile } = useAppServices();
+  if (!profile?.activo || profile.rol !== 'administrador') return <Text>Acceso restringido</Text>;
+  return <Dependencias key={[profile.id, profile.mesa_id].join('/')} canManage={profile.mesa_id === null} />;
+}
+
+function Dependencias({ canManage }: { canManage: boolean }) {
   const {
-    secretariaId,
     q,
     setQ,
     activa,
@@ -64,13 +70,14 @@ export function AdminMesasScreen() {
         </View>
       </View>
       <Text style={s.name} numberOfLines={2}>{item.nombre}</Text>
-      <View style={s.actions}>
+      <Text style={s.filterCount}>Catálogo: {item.dominio_categoria ? formatDominio(item.dominio_categoria) : 'Sin asignar'}</Text>
+      {canManage && <View style={s.actions}>
         <Pressable onPress={() => openEdit(item)} style={s.btnGhost} accessibilityRole="button"><Text style={s.btnGhostText}>EDITAR</Text></Pressable>
         <Pressable onPress={() => setEquipoMesa(item)} style={s.btnGhost} accessibilityRole="button" accessibilityLabel={`Equipo de ${item.nombre}`}><Text style={s.btnGhostText}>EQUIPO</Text></Pressable>
         <Pressable onPress={() => toggleActiva(item)} style={[s.btnGhost, !item.activa && s.btnGhostAccent]} accessibilityRole="button">
           <Text style={[s.btnGhostText, !item.activa && { color: theme.colors.primary }]}>{item.activa ? 'DESACTIVAR' : 'ACTIVAR'}</Text>
         </Pressable>
-      </View>
+      </View>}
     </Card>
   );
 
@@ -84,8 +91,8 @@ export function AdminMesasScreen() {
         kicker="Administrador"
         kickerDot
         title="Dependencias"
-        subtitle={`Crea y gestiona dependencias.${secretariaId ? ` Solo ves las de tu secretaría (#${secretariaId}) — paginado ${PAGE_SIZE} por página.` : ' Ves todas las dependencias paginadas.'}`}
-        actions={<Pressable onPress={() => { setCreateOpen(true); setFormError(null); }} style={s.btnPrimary} accessibilityRole="button" accessibilityLabel="Crear mesa"><Text style={s.btnPrimaryText}>+ NUEVA DEPENDENCIA</Text></Pressable>}
+        subtitle={canManage ? 'Crea y gestiona dependencias.' : 'Consulta de dependencias · Solo lectura'}
+        actions={canManage ? <Pressable onPress={() => { setCreateOpen(true); setFormError(null); }} style={s.btnPrimary} accessibilityRole="button" accessibilityLabel="Crear mesa"><Text style={s.btnPrimaryText}>+ NUEVA DEPENDENCIA</Text></Pressable> : undefined}
       >
         {errorMsg ? <Text style={s.error}>{errorMsg}</Text> : null}
       </ScreenHeader>
@@ -120,12 +127,13 @@ export function AdminMesasScreen() {
         onEndReached={onEndReached}
         onEndReachedThreshold={0.4}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.primary} />}
-        ListEmptyComponent={<EmptyState title="SIN DEPENDENCIAS" description="AJUSTA FILTROS O CREA LA PRIMERA DEPENDENCIA." surface style={{ marginTop: theme.space[2], padding: theme.space[8] }} />}
+        ListEmptyComponent={<EmptyState title="SIN DEPENDENCIAS" description="AJUSTA LOS FILTROS DE BÚSQUEDA." surface style={{ marginTop: theme.space[2], padding: theme.space[8] }} />}
         ListFooterComponent={<ListFooter loading={loadingMore} style={{ padding: 16 }} />}
         contentContainerStyle={s.listContent}
       />
       </View>
 
+      {canManage && <>
       <Modal visible={createOpen} transparent animationType="fade" onRequestClose={() => setCreateOpen(false)}>
         <View style={s.modalBackdrop}>
           <View style={s.modalCard}>
@@ -154,9 +162,12 @@ export function AdminMesasScreen() {
           </View>
         </View>
       </Modal>
+      </>}
       {feedback ? <FeedbackModal visible={feedback.visible} variant={feedback.variant as never} title={feedback.title} message={feedback.message} onClose={() => setFeedback(null)} onConfirm={() => setFeedback(null)} /> : null}
+      {canManage && <>
       <MesaEquipoModal key={equipoMesa?.id} mesa={equipoMesa} onClose={() => setEquipoMesa(null)} />
       <FeedbackModal visible={!!confirmToggle} variant="confirm" title={confirmToggle?.activa ? 'Desactivar mesa' : 'Activar mesa'} message={confirmToggle ? `¿${confirmToggle.activa ? 'Desactivar' : 'Activar'} "${confirmToggle.nombre}"?` : undefined} confirmText={confirmToggle?.activa ? 'Desactivar' : 'Activar'} cancelText="Cancelar" loading={toggleLoading} onConfirm={doToggleActiva} onClose={() => setConfirmToggle(null)} onCancel={() => setConfirmToggle(null)} />
+      </>}
     </View>
   );
 }

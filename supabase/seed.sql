@@ -3,12 +3,12 @@
 -- Idempotente: ON CONFLICT evita duplicados si ya existen por migración.
 
 -- 1. Mesas de servicio (RF-29)
-insert into public.mesas (nombre) values
-  ('TIC'),
-  ('Comunicaciones'),
-  ('Infraestructura'),
-  ('EAPSA')
-on conflict (nombre) do nothing;
+insert into public.mesas (nombre, dominio_categoria) values
+  ('TIC', 'tic'),
+  ('Comunicaciones', 'comunicaciones'),
+  ('Infraestructura', 'infraestructura'),
+  ('EAPSA', 'general')
+on conflict do nothing;
 
 -- 2. Categorías normalizadas (19 filas, 4 dominios)
 --    Duplica migración 20260820150246 con ON CONFLICT para que `db reset` no falle

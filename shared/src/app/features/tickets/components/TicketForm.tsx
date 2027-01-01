@@ -98,8 +98,8 @@ export function TicketForm({
             value={form.categoriaId || ''}
             options={categoriaOptions}
             placeholder="Seleccionar"
-            disabled={form.mesaId == null}
-            disabledPlaceholder="Elige una dependencia"
+            disabled={form.mesaId == null || !categoriaOptions.length}
+            disabledPlaceholder={form.mesaId == null ? 'Elige una dependencia' : 'Sin categorías disponibles'}
             onSelect={value => {
               const category = categorias.find(c => c.id === Number(value));
               if (category) onSelectCategoria(category);

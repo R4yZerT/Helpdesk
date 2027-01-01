@@ -1,6 +1,6 @@
 # Auditoría funcional por rol
 
-Auditoría iniciada en `067388a` y revisada sobre `8dc5470` con los cambios funcionales. Las historias resumen el objetivo de cada actor según los [requisitos](documento-requisitos.md). La prioridad indica impacto operativo de la brecha y es independiente de Must, Should o Could. Las pruebas cubren escenarios concretos. Una ruta presente en código por sí sola no demuestra cumplimiento.
+Auditoría iniciada en `067388a` y revisada sobre `0fd3351` con los cambios funcionales. Las historias resumen el objetivo de cada actor según los [requisitos](documento-requisitos.md). La prioridad indica impacto operativo de la brecha y es independiente de Must, Should o Could. Las pruebas cubren escenarios concretos. Una ruta presente en código por sí sola no demuestra cumplimiento.
 
 ## Cambios aplicados por impacto
 
@@ -10,12 +10,23 @@ Auditoría iniciada en `067388a` y revisada sobre `8dc5470` con los cambios func
 
 - **RF-16/21/23/24.** Las migraciones de [Realtime](../supabase/migrations/20261230050000_scope_ticket_realtime.sql) y [permisos](../supabase/migrations/20261230050100_scope_alerts_notifications.sql) corrigen las dos brechas de acceso detectadas inicialmente. El [recorrido entre sesiones](../apps/web/e2e/realtime-scope.spec.ts) comprueba la separación entre dos dependencias y el marcado de notificaciones.
 
+### Dependencias y catálogo
+
+La [migración de ámbitos](../supabase/migrations/20270101004227_scope_category_domains.sql) vincula cada dominio a una dependencia. El vínculo sobrevive a cambios de nombre. EAPSA conserva el dominio general. Una dependencia nueva queda sin vínculo hasta que el servidor lo asigne. El catálogo sigue disponible para crear tickets. Los permisos de edición se comprueban en PostgreSQL, incluso cuando la sesión conserva una pantalla anterior.
+
+| Rol | Resultado de la revisión |
+|---|---|
+| Solicitante | RF-06/22. La sugerencia no rellena una dependencia ausente por un ID del seed. |
+| Técnico | Conserva lectura del catálogo. Sin permisos para modificar categorías. |
+| Jefe | RF-17. Los filtros resuelven el mismo vínculo que el alta. Conserva lectura sin edición. |
+| Administrador asignado | RF-30/32. Consulta todas las dependencias. Gestiona categorías solo en el dominio de su mesa activa. Si no está vinculada, la pantalla indica el problema y permite reintentar. |
+| Administrador general | RF-29/32. Mantiene altas, cambios y desactivaciones en dependencias y categorías. La vinculación de dominios queda reservada al servidor. |
+
 ## Decisiones ordenadas por impacto
 
 | Prioridad | Brecha y consecuencia | Alternativas y recomendación | Cómo cerrar |
 |---|---|---|---|
-| P1 | RF-05/29/30. El administrador con mesa puede necesitar consultar otras configuraciones. La navegación reserva Dependencias al general. La matriz también contempla tablero para administrador y listados para jefe sin entradas equivalentes. | Recomiendo separar consulta global de configuración y escritura por ámbito. Dar gestión global simplifica la operación pero amplía privilegios. Si se exige aislamiento, precisar RF-30 y alinear la matriz. | Acordar una matriz de lectura y cambio por recurso. Probar administradores con y sin mesa en ambas plataformas y en servidor. |
-| P1 | RF-32. El administrador asignado puede ver TIC por defecto ante una mesa desconocida en `useAdminCategorias`. Los identificadores 1 a 4 del seed no garantizan el dominio. No se demostró una escritura indebida. | Preferir una relación explícita y validada en servidor. Resolver por nombre cuesta menos, pero falla al renombrar. Sin correspondencia definida, conviene mostrar la incidencia antes de ofrecer edición. | Acordar cómo tratar mesas nuevas y EAPSA. Probar IDs permutados, cambio de nombre y mesa sin dominio. |
+| P1 | RF-05/13. El tablero ya está registrado para el administrador en ambas plataformas. El jefe puede abrir detalles desde avisos, pero carece de bandeja propia para supervisar tickets. | Una bandeja de consulta mantiene el ámbito actual. Exponer transiciones y reasignaciones exige acordar qué acciones admite cada rol, especialmente sobre tickets propios. | Acordar acciones de jefe y administrador y verificar la matriz en servidor y en ambos clientes. |
 | P1 | RF-01/03/27.12. La lista local de claves comunes es un extracto. No demuestra el Top 10k requerido, incluso con consulta adicional de filtraciones. | Una lista versionada compartida funciona sin red y aumenta el paquete. Centralizar en servidor evita divergencia, pero requiere conexión. Recomiendo validación autoritativa en servidor con ayuda inmediata en cliente. | Elegir fuente y versión. Probar una entrada fuera del extracto en alta, edición y recuperación sin usar contraseñas reales. |
 | P2 | RF-10/13. La cancelación del solicitante cierra sin solución técnica, mientras el criterio general exige solución al cerrar. | Recomiendo documentar la excepción que ya aplica el servidor. Un estado cancelado independiente mejora métricas, pero requiere migración y revisar SLA e histórico. | Acordar si cancelaciones cuentan en tiempo medio y medirlas por separado en una muestra. |
 | P2 | RF-18.5/6. El PDF web pagina texto. El PNG intenta capturar gráficas y puede usar tabla. | Conservar PDF tabular por legibilidad y añadir una opción gráfica si se necesita fidelidad visual. Sustituirlo por captura única reduce opciones y pierde texto seleccionable. | Validar contenido y filtros con varias páginas, captura fallida y móvil. |
@@ -71,7 +82,7 @@ Quiero comparar carga y vencimientos con filtros reproducibles, detectar anomal�
 | RF | Evidencia y resultado | Alcance |
 |---|---|---|
 | RF-16 | [useDashboard](../shared/src/app/logic/useDashboard.ts) y KpiRow. Retirada la tendencia fija de +12 %. Error con reintento, sin ceros ficticios y con alertas aisladas. | Web, unidad y SQL. Regreso desde solicitud y alertas con 7 días seleccionados. Realtime verificado entre sesiones. |
-| RF-17 | dashboard-repository y FilterBar combinan seis filtros. Las categorías se asocian por nombre normalizado. Se descartan respuestas tardías. | Unidad de IDs distintos y cambios rápidos. |
+| RF-17 | dashboard-repository y FilterBar combinan seis filtros. Las categorías usan el dominio de la mesa. Se descartan respuestas tardías. | Unidad de IDs distintos y cambios rápidos. |
 | RF-18 | useDashboard y exportTable. Al superar 2000 registros se anuncia recorte. Las exportaciones administrativas también informan de límites de consulta o formato. | Unidad y web. PDF gráfico P2. |
 | RF-19 | dashboard.ts ajusta el promedio semanal alternativo al intervalo consultado. dashboard_picos_resumen y forecast_picos.py cubren horizontes diferentes. | Unidad y código. Calendario P2. |
 | RF-20 | getPatronesCategoria compara periodos mediante categorías del catálogo. | Código. No mide calidad predictiva. |
@@ -89,24 +100,24 @@ Quiero mantener usuarios, técnicos y catálogos sin perder el filtro de trabajo
 | RF-27 | useAdminUsuarios solicita 20 filas, conserva filtros al cambiar estado y evita respuestas obsoletas. admin.ts desempata por ID. | Web de listado y unidad de desactivación. P1 y P3. |
 | RF-28 | admin.ts, admin-create-user y admin-update-user gestionan rol y mesa. Se releen los campos actualizados. | Código. La provisión de cuentas E2E no prueba las funciones Edge. |
 | RF-29 | mesas.ts y AdminMesasScreen gestionan dependencias. Se añadieron accesos móviles del administrador general a pantallas registradas. | Código y exportación móvil. Falta prueba táctil. |
-| RF-30 | AdminNavigator distingue administrador general y de mesa. Este último navega a tickets de su dependencia. | Web de administrador de otra mesa. Visibilidad global P1. |
+| RF-30 | AdminNavigator distingue administrador general y de mesa. Este último navega a tickets de su dependencia. | Web de administrador de otra mesa. Consulta global verificada sin controles de edición. |
 | RF-31 | MesaEquipoModal recorre páginas, supera los antiguos límites de 8 y 100 candidatos y verifica la fila escrita en mesas.ts. | Unidad con 101 candidatos y actualización de cero filas. |
-| RF-32 | useAdminCategorias y categorias.ts permiten gestionar el catálogo. Persiste el supuesto de IDs fijos para el administrador asignado. | Código. Dominio P1. |
+| RF-32 | useAdminCategorias y categorias.ts permiten gestionar el catálogo. La edición se limita por dominio. | [SQL por rol](../supabase/tests/category_scope.test.sql) y web. |
 
 ## Reproducción y límites
 
-Seguir [operaciones](operaciones.md) en una instancia desechable. Consultar [pruebas por rol](../shared/src/role-workflows.test.ts), [equipo](../shared/src/mesa-equipo.test.ts), [tickets](../apps/web/e2e/local-ticket-workflow.spec.ts), [tablero](../apps/web/e2e/dashboard.spec.ts) y [administración](../apps/web/e2e/admin-usuarios.spec.ts). El administrador de prueba está asignado a una mesa distinta de TIC. El navegador comprueba la descarga y la cabecera del CSV administrativo y el aviso del CSV del jefe. Una prueba intercepta las lecturas de alertas y notificaciones para repetir el fallo de forma determinista. Los 403 originales se observaron antes de esa interceptación.
+Seguir [operaciones](operaciones.md) en una instancia desechable. Consultar [pruebas por rol](../shared/src/role-workflows.test.ts), [equipo](../shared/src/mesa-equipo.test.ts), [tickets](../apps/web/e2e/local-ticket-workflow.spec.ts), [tablero](../apps/web/e2e/dashboard.spec.ts) y [administración](../apps/web/e2e/admin-usuarios.spec.ts). Se prueban un administrador de EAPSA y otro general en local. El navegador comprueba la descarga y la cabecera del CSV administrativo y el aviso del CSV del jefe. Una prueba intercepta las lecturas de alertas y notificaciones para repetir el fallo de forma determinista. Los 403 originales se observaron antes de esa interceptación.
 
-Esta revisión del cliente utiliza las migraciones ya integradas. La compilación de iOS y Android no acredita el comportamiento en dispositivos. Los estados históricos del documento de requisitos quedan sujetos a esta evidencia.
+Aplicar la migración del catálogo antes de publicar la web. La compilación de iOS y Android no acredita el comportamiento en dispositivos. Los estados históricos del documento de requisitos quedan sujetos a esta evidencia.
 
 ### Resultado de la corrida local
 
 | Comprobación | Resultado |
 |---|---|
-| `pnpm typecheck`, `pnpm lint` | Sin errores. Quedan 129 advertencias de lint. |
-| `pnpm test` | 470 aprobadas y una omitida sin configuración. La omitida, realtime-smoke, pasó por separado con la instancia local. Se corrigió una llamada recursiva al cerrar el canal en la prueba. |
-| `pnpm exec supabase test db` | 104 pruebas. |
-| `pnpm exec tsx scripts/run-web-e2e-local.ts` | 17 recorridos en Chrome con cuentas sintéticas. |
+| `pnpm typecheck`, `pnpm lint` | Sin errores ni advertencias. |
+| `pnpm test` | 472 aprobadas y una omitida sin configuración. La omitida, realtime-smoke, pasó por separado con la instancia local. Se corrigió una llamada recursiva al cerrar el canal en la prueba. |
+| `pnpm exec supabase test db` | 110 pruebas. |
+| `pnpm exec tsx scripts/run-web-e2e-local.ts` | 19 recorridos en Chrome con cuentas sintéticas. |
 | `python3 -B -m unittest discover -s ml/tests -v` | Dos pruebas aprobadas. |
 | `pnpm --filter @helpdesk/shared build`, `pnpm --filter web build`, `pnpm --filter mobile exec expo export --platform ios --platform android` | Compilación y exportaciones completadas en directorios temporales. |
 

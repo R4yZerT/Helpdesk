@@ -5,20 +5,11 @@ import { useAppServices,type ExportTable } from '../services.js';
 
 const PAGE_SIZE = 10;
 
-export function useAdminCategorias() {
-  const { supabase, reportError, profile, exports: tableExports } = useAppServices();
+export function useAdminCategorias(dominioForMesa: DominioCategoria | null) {
+  const { supabase, reportError, exports: tableExports } = useAppServices();
   const { csv: exportTableCsv, pdf: exportTablePdf, png: exportTablePng } = tableExports;
 
-  const adminMesaId = (profile as unknown as { mesa_id?: number | null })?.mesa_id ?? (profile as unknown as { mesaId?: number | null })?.mesaId ?? null;
-  const isGeneralAdmin = adminMesaId == null;
-  const dominioForMesa: DominioCategoria | null = (() => {
-    if (isGeneralAdmin) return null;
-    if (adminMesaId === 1) return 'tic';
-    if (adminMesaId === 2) return 'comunicaciones';
-    if (adminMesaId === 3) return 'infraestructura';
-    if (adminMesaId === 4) return 'general';
-    return null;
-  })();
+  const isGeneralAdmin = dominioForMesa === null;
   const [q, setQ] = useState('');
   const [qDeb, setQDeb] = useState('');
   const [dominio, setDominio] = useState<DominioCategoria | 'todos'>('todos');
@@ -33,7 +24,7 @@ export function useAdminCategorias() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editRow, setEditRow] = useState<TicketCategoria | null>(null);
-  const [formDominio, setFormDominio] = useState<DominioCategoria>('tic');
+  const [formDominio, setFormDominio] = useState<DominioCategoria>(dominioForMesa ?? 'tic');
   const [formSub, setFormSub] = useState('');
   const [formOrden, setFormOrden] = useState('0');
   const [formError, setFormError] = useState<string | null>(null);
@@ -49,7 +40,7 @@ export function useAdminCategorias() {
     return () => { if (debRef.current) clearTimeout(debRef.current); };
   }, [q]);
 
-  const effectiveDominio = (isGeneralAdmin ? dominio : (dominioForMesa ?? 'tic')) as DominioCategoria | 'todos';
+  const effectiveDominio = dominioForMesa ?? dominio;
   const [revision, setRevision] = useState(0);
   const latestRequest = useRef(0);
   const fetchPage = useCallback(async (targetPage: number) => {
@@ -60,8 +51,8 @@ export function useAdminCategorias() {
     try {
       const res = await listCategoriasPaginated(supabase, {
         search: qDeb || undefined,
-        dominio: effectiveDominio as never,
-        activa: activa as never,
+        dominio: effectiveDominio,
+        activa: activa,
         page: targetPage + 1,
         pageSize: PAGE_SIZE,
       });
@@ -77,7 +68,7 @@ export function useAdminCategorias() {
         setLoading(false); setLoadingMore(false); setRefreshing(false);
       }
     }
-  }, [qDeb, effectiveDominio, activa]);
+  }, [supabase, qDeb, effectiveDominio, activa]);
 
   useEffect(() => {
     void fetchPage(0);
@@ -91,13 +82,13 @@ export function useAdminCategorias() {
   const fetchForExport = useCallback(async () => {
     const res = await listCategoriasPaginated(supabase, {
       search: qDeb || undefined,
-      dominio: effectiveDominio as never,
-      activa: activa as never,
+      dominio: effectiveDominio,
+      activa: activa,
       page: 1,
       pageSize: 1000,
     });
     return res;
-  }, [qDeb, effectiveDominio, activa]);
+  }, [supabase, qDeb, effectiveDominio, activa]);
 
   const buildTable = useCallback((all: TicketCategoria[]): ExportTable => ({
     title: 'Categorías',
@@ -133,7 +124,7 @@ export function useAdminCategorias() {
 
   const toggleActiva = (r: TicketCategoria) => setConfirmToggle(r);
   const doToggleActiva = async () => {
-    if (!confirmToggle) return;
+    if (!confirmToggle || (dominioForMesa && confirmToggle.dominio !== dominioForMesa)) return;
     setToggleLoading(true);
     try { const upd = await setCategoriaActiva(supabase, confirmToggle.id, !confirmToggle.activa); setRevision(n => n + 1); setFeedback({ visible: true, variant: 'success', title: confirmToggle.activa ? 'Categoría desactivada' : 'Categoría activada', message: upd.subcategoria }); setConfirmToggle(null); }
     catch (e) { const msg = e instanceof Error ? e.message : String(e); setErrorMsg(msg); setFeedback({ visible: true, variant: 'error', title: 'Error al cambiar estado', message: msg }); }
@@ -142,23 +133,23 @@ export function useAdminCategorias() {
 
   const submitCreate = async () => {
     const orden = formOrden.trim() ? Number(formOrden) : 0;
-    const errs = validateCreateCategoria({ dominio: formDominio, subcategoria: formSub, orden });
+    const errs = validateCreateCategoria({ dominio: dominioForMesa ?? formDominio, subcategoria: formSub, orden });
     if (Object.keys(errs).length) { setFormError(Object.values(errs).join(' · ')); return; }
     setSaving(true); setFormError(null);
     try {
-      const created = await createCategoria(supabase, { dominio: formDominio, subcategoria: formSub, orden });
+      const created = await createCategoria(supabase, { dominio: dominioForMesa ?? formDominio, subcategoria: formSub, orden });
       setCreateOpen(false); setFormSub(''); setFormOrden('0');
       setRevision(n => n + 1);
       setFeedback({ visible: true, variant: 'success', title: 'Categoría creada', message: created.subcategoria });
     } catch (e) { const msg = e instanceof Error ? e.message : String(e); setFormError(msg); setFeedback({ visible: true, variant: 'error', title: 'Error al crear categoría', message: msg }); } finally { setSaving(false); }
   };
 
-  const openEdit = (r: TicketCategoria) => { setEditRow(r); setFormDominio(isGeneralAdmin ? (r.dominio as DominioCategoria) : (dominioForMesa ?? 'tic')); setFormSub(r.subcategoria); setFormOrden(String(r.orden)); setFormError(null); };
+  const openEdit = (r: TicketCategoria) => { setEditRow(r); setFormDominio(dominioForMesa ?? (r.dominio as DominioCategoria)); setFormSub(r.subcategoria); setFormOrden(String(r.orden)); setFormError(null); };
   const submitEdit = async () => {
-    if (!editRow) return;
+    if (!editRow || (dominioForMesa && editRow.dominio !== dominioForMesa)) return;
     const orden = formOrden.trim() ? Number(formOrden) : 0;
     const patch: Record<string, unknown> = {};
-    if (formDominio !== editRow.dominio) patch.dominio = formDominio;
+    if (isGeneralAdmin && formDominio !== editRow.dominio) patch.dominio = formDominio;
     if (formSub.trim() !== editRow.subcategoria) patch.subcategoria = formSub;
     if (orden !== editRow.orden) patch.orden = orden;
     if (!Object.keys(patch).length) { setEditRow(null); return; }
@@ -175,7 +166,6 @@ export function useAdminCategorias() {
 
 
   return {
-    dominioForMesa,
     isGeneralAdmin,
     q,
     setQ,

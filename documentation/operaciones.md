@@ -41,7 +41,7 @@ alta, cancelación, cierre, reapertura e historial de tickets, búsqueda del té
 tablero y navegación del jefe, y listado y descarga CSV del administrador en cada PR a
 `main`. Playwright ejecuta Chromium contra la exportación de Expo y una
 instancia local desechable de Supabase. Las cuentas se provisionan en el
-runner y el build no se publica. El [script local](../scripts/run-web-e2e-local.ts) crea cuatro usuarios sintéticos por ejecución. Solo admite una API HTTP en loopback. Usa una instancia desechable. La prueba de lectura denegada simula HTTP 403 para validar los mensajes de error. El recorrido de Realtime verifica permisos reales entre dos dependencias sin interceptar las respuestas.
+runner y el build no se publica. El [script local](../scripts/run-web-e2e-local.ts) crea cinco usuarios sintéticos por ejecución. Solo admite una API HTTP en loopback. Usa una instancia desechable. La prueba de lectura denegada simula HTTP 403 para validar los mensajes de error. El recorrido de Realtime verifica permisos reales entre dos dependencias sin interceptar las respuestas.
 
 Para reproducir el flujo con una instancia local nueva:
 
@@ -85,6 +85,10 @@ supabase db push --linked --dry-run
 ```
 
 Aplica migraciones solo tras revisar el historial y autorizar el entorno destino. La [guía de Supabase](../supabase/README.md) describe las políticas y RPC. Para push consulta el [runbook](runbook-push.md).
+
+## Dependencias y dominios
+
+Aplica la migración de RF-32 antes de desplegar la web. Verifica los cuatro vínculos en cada entorno. Un nombre nuevo conserva su dominio. Al crear una dependencia adicional, el servidor debe asignarle explícitamente un dominio disponible antes de habilitar su catálogo. Reasignar uno ocupado cambia el destino de las sugerencias y el alcance de edición. Requiere una decisión funcional previa.
 
 ## Web y producción
 
