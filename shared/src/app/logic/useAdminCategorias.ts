@@ -24,7 +24,6 @@ export function useAdminCategorias() {
   const [dominio, setDominio] = useState<DominioCategoria | 'todos'>('todos');
   const [activa, setActiva] = useState<boolean | 'todos'>('todos');
   const [rows, setRows] = useState<TicketCategoria[]>([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -67,7 +66,6 @@ export function useAdminCategorias() {
         pageSize: PAGE_SIZE,
       });
       if (request !== latestRequest.current) return;
-      setTotal(res.count);
       setHasMore((targetPage + 1) * PAGE_SIZE < res.count);
       setPage(targetPage);
       setRows((prev) => (first ? res.data : [...prev, ...res.data]));

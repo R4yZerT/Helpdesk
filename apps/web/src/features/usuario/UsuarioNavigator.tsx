@@ -82,7 +82,7 @@ function UsuarioWebInner({ activeName, setActiveName, profile, signOut }: { acti
       onLogout={signOut}
       onUserPress={onPerfil}
       topTitle={titleFor(activeName)}
-      headerAction={<NotificationBell client={supabase as any} onOpenTicket={(id: string) => (nav as any)?.navigate('DetalleTicket', { id })} />}
+      headerAction={<NotificationBell client={supabase} onOpenTicket={(id: string) => nav?.navigate('DetalleTicket', { id })} />}
     >
       <Stack.Navigator screenOptions={{ ...APP_HEADER_OPTIONS, headerShown: false }}>
         <Stack.Screen name="MisSolicitudes" component={MisSolicitudesScreen} listeners={({ navigation }) => ({ focus: () => { setNav(navigation as unknown as never); setActiveName('MisSolicitudes'); } })} />

@@ -45,7 +45,7 @@ function titleFor(name: string) {
   return 'Dashboard';
 }
 
-function JefeWebInner({ activeName, setActiveName, profile, signOut }: { activeName: string; setActiveName: (n: string) => void; profile: { full_name?: string | null; email?: string | null; rol: string } | null; signOut: () => void }) {
+function JefeWebInner({ activeName, setActiveName, profile, signOut }: { activeName: string; setActiveName: (n: string) => void; profile: ReturnType<typeof useAuth>['profile']; signOut: () => void }) {
   const navRef = React.useRef<NavigationProp<JefeStackParamList> | null>(null);
   const isActive = (id: string) => {
     if (id === 'dashboard') return activeName === 'Dashboard';
@@ -76,11 +76,11 @@ function JefeWebInner({ activeName, setActiveName, profile, signOut }: { activeN
   return (
     <AppShell
       items={items}
-      user={profile ? { name: (profile.full_name ?? profile.email ?? 'Jefe') as string, role: profile.rol, avatarUrl: (profile as any).avatar_url } : undefined}
+      user={profile ? { name: (profile.full_name ?? profile.email ?? 'Jefe'), role: profile.rol, avatarUrl: profile.avatar_url } : undefined}
       onLogout={signOut}
       onUserPress={onPerfil}
       topTitle={titleFor(activeName)}
-      headerAction={<NotificationBell client={supabase as any} onOpenTicket={(id: string) => navRef.current?.navigate('DetalleTicket', { id })} />}
+      headerAction={<NotificationBell client={supabase} onOpenTicket={(id: string) => navRef.current?.navigate('DetalleTicket', { id })} />}
     >
       <Stack.Navigator screenOptions={{ ...APP_HEADER_OPTIONS, headerShown: false }} initialRouteName="Dashboard">
         <Stack.Screen name="Dashboard" component={DashboardAislado} listeners={({ navigation }) => ({ focus: () => { navRef.current = navigation; setActiveName('Dashboard'); } })} />

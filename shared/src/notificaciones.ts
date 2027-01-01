@@ -16,13 +16,13 @@ export type Notificacion = {
 export async function listNotificaciones(client: SupabaseClient, opts:{ limit?:number; soloNoLeidas?:boolean }={}):Promise<Notificacion[]>{
   let q=client.from('notificaciones').select('id,usuario_id,tipo,titulo,cuerpo,ticket_id,leida,creado_en').order('creado_en',{ascending:false}).limit(opts.limit??20);
   if(opts.soloNoLeidas) q=q.eq('leida', false);
-  const {data, error}=await q as any;
+  const {data, error}=await q;
   if(error) throw new Error(error.message);
   return (data ?? []) as Notificacion[];
 }
 
 export async function countNoLeidas(client: SupabaseClient):Promise<number>{
-  const {count, error}=await client.from('notificaciones').select('id',{count:'exact', head:true}).eq('leida', false) as any;
+  const {count, error}=await client.from('notificaciones').select('id',{count:'exact', head:true}).eq('leida', false);
   if(error) throw new Error(error.message);
   return count ?? 0;
 }
@@ -33,7 +33,7 @@ export async function marcarLeida(client: SupabaseClient, id:number):Promise<voi
   if (data?.length !== 1) throw new Error('No se pudo marcar la notificación.');
 }
 export async function marcarTodasLeidas(client: SupabaseClient):Promise<void>{
-  const {error}=await (client.from('notificaciones') as any).update({leida:true}).eq('leida', false);
+  const {error}=await client.from('notificaciones').update({leida:true}).eq('leida', false);
   if(error) throw new Error(error.message);
 }
 
@@ -62,6 +62,6 @@ export function subscribeNotificaciones(client: SupabaseClient, onInsert: (n: No
 export async function registerPushToken(client: SupabaseClient, token:string, plataforma:'web'|'android'|'ios'){
   const {data:{user}}=await client.auth.getUser();
   if(!user) throw new Error('No autenticado');
-  const {error}=await (client.from('push_tokens') as any).upsert({usuario_id:user.id, token, plataforma}, {onConflict:'usuario_id,token'});
+  const {error}=await client.from('push_tokens').upsert({usuario_id:user.id, token, plataforma}, {onConflict:'usuario_id,token'});
   if(error) throw new Error(error.message);
 }

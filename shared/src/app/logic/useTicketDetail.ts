@@ -9,7 +9,7 @@ getTicketDetail,reassignTicket,
 transitionTicket,updateTicket,
 useFeedback,
 validateComentario,validateUpdateTicket,
-type TicketDetail,
+type EstadoTicket, type TicketDetail,
 } from '../../index.js';
 import { useAppServices } from '../services.js';
 
@@ -38,10 +38,8 @@ export function useTicketDetail(id: string) {
   const [showReassign, setShowReassign] = useState(false);
   const [reassignTecnico, setReassignTecnico] = useState('');
   const [reassignMesa, setReassignMesa] = useState('');
-  const [reassignLoading, setReassignLoading] = useState(false);
   const [reassignError, setReassignError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'comentarios' | 'historial' | 'archivos'>('comentarios');
-  const [mesaNombre, setMesaNombre] = useState<string>('');
   const [mesas, setMesas] = useState<Record<number, string>>({});
   const [categorias, setCategorias] = useState<Record<number, string>>({});
   const [tecnicoNombres, setTecnicoNombres] = useState<Record<string, string>>({});
@@ -54,8 +52,6 @@ export function useTicketDetail(id: string) {
       setDetail(d);
       try {
         const ms = await fetchMesas(supabase);
-        const m = ms.find((x) => x.id === d.ticket.mesaId);
-        if (m) setMesaNombre(m.nombre);
         setMesas(Object.fromEntries(ms.map((x) => [x.id, x.nombre])));
       } catch (e) { reportError(e, { flujo: 'detalle-mesas' }); }
       try {
@@ -136,26 +132,25 @@ export function useTicketDetail(id: string) {
       onConfirm: async () => { try { await cancelTicket(supabase, id); await load(); } catch (e) { fb.show('Error', e instanceof Error ? e.message : String(e), 'error'); } },
     });
   };
-  const onTransition = async (estado: string) => {
+  const onTransition = async (estado: EstadoTicket) => {
     const sol = isSolicitante ? (detail?.ticket.solucionAplicada ?? solucion) : solucion;
     if ((estado === 'solucionado' || estado === 'cerrado') && sol.trim().length < 5) {
-      setTransError('Describe la solución aplicada (mín. 5 caracteres) — requerida para ' + formatEstado(estado as never));
+      setTransError('Describe la solución aplicada (mín. 5 caracteres) — requerida para ' + formatEstado(estado));
       return;
     }
     setTransLoading(estado);
     setTransError(null);
     try {
-      await transitionTicket(supabase, id, estado as any, { estadoEsperado: detail?.ticket.estado, solucionAplicada: detail?.ticket.estado === 'cerrado' ? undefined : sol || undefined, onError: (e) => reportError(e, { flujo: 'transicion-comentario' }) });
+      await transitionTicket(supabase, id, estado, { estadoEsperado: detail?.ticket.estado, solucionAplicada: detail?.ticket.estado === 'cerrado' ? undefined : sol || undefined, onError: (e) => reportError(e, { flujo: 'transicion-comentario' }) });
       setShowTrans(false);
       setSolucion('');
       await load();
     } catch (e) { setTransError(e instanceof Error ? e.message : String(e)); } finally { setTransLoading(null); }
   };
   const onReassign = async () => {
-    setReassignLoading(true);
     setReassignError(null);
     try {
-      const patch: any = {};
+      const patch: Parameters<typeof reassignTicket>[2] = {};
       if (reassignTecnico.trim()) patch.tecnicoId = reassignTecnico.trim() === 'null' ? null : reassignTecnico.trim();
       if (reassignMesa.trim()) patch.mesaId = reassignMesa.trim() === 'null' ? null : Number(reassignMesa.trim());
       if (!Object.keys(patch).length) { setReassignError('Ingresa técnico UUID o mesa ID'); return; }
@@ -164,7 +159,7 @@ export function useTicketDetail(id: string) {
       setReassignTecnico('');
       setReassignMesa('');
       await load();
-    } catch (e) { setReassignError(e instanceof Error ? e.message : String(e)); } finally { setReassignLoading(false); }
+    } catch (e) { setReassignError(e instanceof Error ? e.message : String(e)); }
   };
 
   return {

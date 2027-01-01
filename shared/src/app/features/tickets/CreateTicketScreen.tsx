@@ -9,7 +9,7 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
   const isWide = width >= 1024;
   const {
     load, categorias, mesas, loadingCats, submitting, form, setForm, errors, touched, setTouched,
-    sugerencia, iaLoading, submitError, adjuntos, setAdjuntos, adjuntoError, setAdjuntoError,
+    sugerencia, iaLoading, submitError, adjuntos, setAdjuntos, adjuntoError,
     fileInputRef, fb, onPickFiles, onPickNative, onSelectCategoria, aplicarSugerencia, onSubmit,
   } = useCreateTicket(() => navigation?.goBack?.());
 
@@ -66,7 +66,6 @@ export function CreateTicketScreen({ navigation }: { navigation?: { goBack: () =
             onPickFiles={onPickFiles}
             onPickNative={onPickNative}
             onRemove={(i) => setAdjuntos(prev => prev.filter((_, idx) => idx !== i))}
-            onAdjuntoError={setAdjuntoError}
           />
 
           {submitError ? <Text accessibilityRole="alert" style={s.alertErrText}>{submitError}</Text> : null}

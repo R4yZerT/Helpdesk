@@ -1,6 +1,6 @@
 // Íconos sin dependencias externas — evita react-native-svg en shared (rompía web bundling)
-// Usa View/Text puros para no requerir native modules; sin emojis.
-import { View, Text, StyleSheet } from 'react-native';
+// Usa View puros para no requerir native modules; sin emojis.
+import { View, StyleSheet } from 'react-native';
 
 type P = { size?: number; color?: string };
 

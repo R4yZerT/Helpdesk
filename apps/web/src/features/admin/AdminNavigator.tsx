@@ -46,7 +46,7 @@ function AdminWeb() {
   return <AdminWebInner activeName={activeName} setActiveName={setActiveName} profile={profile} signOut={signOut} />;
 }
 
-function AdminWebInner({ activeName, setActiveName, profile, signOut }: { activeName: string; setActiveName: (n: string) => void; profile: { full_name?: string | null; email?: string | null; rol: string } | null; signOut: () => void }) {
+function AdminWebInner({ activeName, setActiveName, profile, signOut }: { activeName: string; setActiveName: (n: string) => void; profile: ReturnType<typeof useAuth>['profile']; signOut: () => void }) {
   const [nav, setNav] = React.useState<import('@react-navigation/native').NavigationProp<AdminStackParamList> | null>(null);
 
   const mesaId = (profile as unknown as { mesa_id?: number | null })?.mesa_id ?? (profile as unknown as { mesaId?: number | null })?.mesaId ?? null;
@@ -90,11 +90,11 @@ function AdminWebInner({ activeName, setActiveName, profile, signOut }: { active
   return (
     <AppShell
       items={allItems as never}
-      user={profile ? { name: (profile.full_name ?? profile.email ?? 'Administrador') as string, role: profile.rol, avatarUrl: (profile as any).avatar_url } : undefined}
+      user={profile ? { name: (profile.full_name ?? profile.email ?? 'Administrador'), role: profile.rol, avatarUrl: profile.avatar_url } : undefined}
       onLogout={signOut}
       onUserPress={onPerfil}
       topTitle={titleFor(activeName)}
-      headerAction={<NotificationBell client={supabase as any} onOpenTicket={(id: string) => (nav as any)?.navigate('DetalleTicket', { id })} />}
+      headerAction={<NotificationBell client={supabase} onOpenTicket={(id: string) => nav?.navigate('DetalleTicket', { id })} />}
     >
       <Stack.Navigator screenOptions={{ ...APP_HEADER_OPTIONS, headerShown: false }} initialRouteName="MesaTickets">
         <Stack.Screen name="Dashboard" component={DashboardAislado} listeners={({ navigation }) => ({ focus: () => { setNav(navigation as unknown as never); setActiveName('Dashboard'); } })} />

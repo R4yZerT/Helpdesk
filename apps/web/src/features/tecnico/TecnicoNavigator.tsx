@@ -66,11 +66,11 @@ function TecnicoWeb() {
   return (
     <AppShell
       items={items}
-      user={profile ? { name: (profile.full_name ?? profile.email ?? 'Técnico') as string, role: profile.rol, avatarUrl: (profile as any).avatar_url } : undefined}
+      user={profile ? { name: (profile.full_name ?? profile.email ?? 'Técnico'), role: profile.rol, avatarUrl: profile.avatar_url } : undefined}
       onLogout={signOut}
       onUserPress={onPerfil}
       topTitle={titleFor(activeName)}
-      headerAction={<NotificationBell client={supabase as any} onOpenTicket={(id: string) => (nav as any)?.navigate('DetalleTicket', { id })} />}
+      headerAction={<NotificationBell client={supabase} onOpenTicket={(id: string) => nav?.navigate('DetalleTicket', { id })} />}
     >
       <Stack.Navigator screenOptions={{ ...APP_HEADER_OPTIONS, headerShown: false }}>
         <Stack.Screen name="Bandeja" component={BandejaAislada} listeners={({ navigation }) => ({ focus: () => { setNav(navigation as unknown as never); setActiveName('Bandeja'); } })} />

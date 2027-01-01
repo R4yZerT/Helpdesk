@@ -9,10 +9,9 @@ type Props = {
   onPickFiles: (files: FileList | null) => void;
   onPickNative: () => Promise<void>;
   onRemove: (index: number) => void;
-  onAdjuntoError: (msg: string | null) => void;
 };
 
-export function AdjuntoPicker({ adjuntos, adjuntoError, fileInputRef, onPickFiles, onPickNative, onRemove, onAdjuntoError }: Props) {
+export function AdjuntoPicker({ adjuntos, adjuntoError, fileInputRef, onPickFiles, onPickNative, onRemove }: Props) {
   return (
     <View style={{ gap: 8 }}>
       <Pressable

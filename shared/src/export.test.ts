@@ -3,8 +3,8 @@ import { buildExportFilename, formatFiltrosResumen, ticketsToRows, toCsv, toCsvS
 
 describe('RF-18 export helpers', () => {
   it('ticketsToRows soporta Ticket camelCase y raw snake_case', () => {
-    const ticket: any = { numero: 42, asunto: 'Hola\nmundo', estado: 'abierto', prioridad: 'alta', mesaId: 1, categoriaId: 5, creadoEn: '2026-09-08T10:00:00Z', actualizadoEn: '2026-09-08T11:00:00Z' };
-    const raw: any = { numero: 99, asunto: 'raw', estado: 'cerrado', prioridad: 'baja', mesa_id: 2, categoria_id: 7, creado_en: '2026-09-07T00:00:00Z', actualizado_en: '2026-09-07T01:00:00Z' };
+    const ticket = { numero: 42, asunto: 'Hola\nmundo', estado: 'abierto', prioridad: 'alta', mesaId: 1, categoriaId: 5, creadoEn: '2026-09-08T10:00:00Z', actualizadoEn: '2026-09-08T11:00:00Z' };
+    const raw = { numero: 99, asunto: 'raw', estado: 'cerrado', prioridad: 'baja', mesa_id: 2, categoria_id: 7, creado_en: '2026-09-07T00:00:00Z', actualizado_en: '2026-09-07T01:00:00Z' };
     const rows = ticketsToRows([ticket, raw], (id) => `Mesa-${id}`);
     expect(rows[0]).toMatchObject({ numero: 42, mesa: 'Mesa-1', categoria: 5 });
     expect(rows[0].asunto).toBe('Hola mundo'); // \n -> espacio
@@ -13,7 +13,7 @@ describe('RF-18 export helpers', () => {
 
   it('toCsv escapa comillas y usa header fijo', () => {
     const rows = [{ numero: 1, asunto: 'a"b', estado: 'abierto', prioridad: 'media', mesa: 'TIC', categoria: 1, creado: '2026-09-08', actualizado: '2026-09-08' }];
-    const csv = toCsv(rows as any);
+    const csv = toCsv(rows);
     expect(csv.split('\r\n')[0]).toBe('"numero","asunto","estado","prioridad","mesa","categoria","creado","actualizado"');
     expect(csv).toContain('"a""b"'); // comillas duplicadas
   });
@@ -42,7 +42,7 @@ describe('RF-18 export helpers', () => {
 
   it('toCsvWithMeta incluye 3 lineas # + csv', () => {
     const rows = [{ numero: 1, asunto: 'x', estado: 'abierto', prioridad: 'media', mesa: 'TIC', categoria: 1, creado: '2026-09-08', actualizado: '2026-09-08' }];
-    const csv = toCsvWithMeta(rows as any, { estado: 'abierto' });
+    const csv = toCsvWithMeta(rows, { estado: 'abierto' });
     const lines = csv.split('\r\n');
     expect(lines[0]).toMatch(/^# Generado:/);
     expect(lines[1]).toContain('# Filtros: Estado: abierto');

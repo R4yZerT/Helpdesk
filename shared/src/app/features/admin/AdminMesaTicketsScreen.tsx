@@ -9,7 +9,6 @@ import { ActivityIndicator,FlatList,Pressable,StyleSheet,Text,View } from 'react
 import { BulkPanel,FeedbackModal,FilterDropdown,theme } from '../../../index.js';
 
 
-type TecnicoOpt = { id: string; full_name: string | null; email: string | null };
 
 type Props = { navigation?: { navigate: (name: 'DetalleTicket', params: { id: string }) => void } };
 

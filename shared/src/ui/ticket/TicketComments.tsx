@@ -67,7 +67,7 @@ export function TicketCommentComposer({
         accessibilityLabel="Mensaje del comentario"
         editable={!sending}
       />
-      <Text style={[s.hint, charCount > 1800 && { color: theme.colors.warning } as any]}>{charCount}/2000</Text>
+      <Text style={[s.hint, charCount > 1800 && { color: theme.colors.warning }]}>{charCount}/2000</Text>
       {canInternal ? (
         <View style={s.switchRow}>
           <Text style={s.switchLabel}>Interno — solo equipo</Text>
