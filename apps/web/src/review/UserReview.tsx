@@ -13,15 +13,19 @@ import { AdminMesaTicketsScreen } from '@helpdesk/shared/dist/app/features/admin
 import { CalendarDatePicker } from '@helpdesk/shared/dist/ui/CalendarDatePicker.js';
 import { createFixture } from './TicketReview';
 
-const Stack = createNativeStackNavigator();
+const Stack = createNativeStackNavigator<{
+  MisSolicitudes: undefined;
+  DetalleTicket: { id: string };
+  CrearTicket: undefined;
+}>();
 type Screen = 'Acceso' | 'Perfil' | 'Bandeja' | 'Técnico' | 'Administrador' | 'Calendario';
 const screens: Screen[] = ['Acceso', 'Perfil', 'Bandeja', 'Técnico', 'Administrador', 'Calendario'];
 
 function InboxNavigator({ screen }: { screen: Screen }) {
   return <NavigationContainer><Stack.Navigator screenOptions={{ headerShown: false }}>
-    <Stack.Screen name="MisSolicitudes" component={(screen === 'Técnico' ? BandejaTecnicoScreen : screen === 'Administrador' ? AdminMesaTicketsScreen : MisSolicitudesScreen) as any} />
-    <Stack.Screen name="DetalleTicket" component={(screen === 'Técnico' ? DetalleTecnicoScreen : TicketDetailScreen) as any} />
-    <Stack.Screen name="CrearTicket" component={MisSolicitudesScreen as any} />
+    <Stack.Screen name="MisSolicitudes" component={screen === 'Técnico' ? BandejaTecnicoScreen : screen === 'Administrador' ? AdminMesaTicketsScreen : MisSolicitudesScreen} />
+    <Stack.Screen name="DetalleTicket" component={screen === 'Técnico' ? DetalleTecnicoScreen : TicketDetailScreen} />
+    <Stack.Screen name="CrearTicket" component={MisSolicitudesScreen} />
   </Stack.Navigator></NavigationContainer>;
 }
 
@@ -36,8 +40,9 @@ export default function UserReview() {
     const fixture = createFixture(screen === 'Técnico' ? 'tecnico' : 'usuario', true);
     fixture.profile = { ...fixture.profile, full_name: 'María Torres', email: 'maria@example.com',
       cedula: '100200300', telefono: '300 123 4567', mesa_id: 1, activo: true,
-      rol: screen === 'Administrador' ? 'admin' : screen === 'Técnico' ? 'tecnico' : 'usuario' };
+      rol: screen === 'Administrador' ? 'administrador' : screen === 'Técnico' ? 'tecnico' : 'usuario' };
     fixture.auth = {
+      ...fixture.auth,
       loading: false, error: null,
       signIn: async (_id: string, password: string) => {
         throw new Error(password === 'conexion' ? 'No se pudo conectar. Inténtalo de nuevo.' : 'Invalid login credentials');
@@ -47,7 +52,6 @@ export default function UserReview() {
         refresh(n => n + 1);
       },
     };
-    fixture.pickImage = async () => null;
     return fixture;
   }, [screen]);
   return <View style={{ flex: 1, backgroundColor: '#F6F8FB' }}>

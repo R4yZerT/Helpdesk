@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { AppServicesProvider } from '@helpdesk/shared/dist/app/services.js';
+import { AppServicesProvider, type AppServices } from '@helpdesk/shared/dist/app/services.js';
 import { TicketDetailScreen } from '@helpdesk/shared/dist/app/features/tickets/TicketDetailScreen.js';
 import { DetalleTecnicoScreen } from '@helpdesk/shared/dist/app/features/tecnico/DetalleTecnicoScreen.js';
 
@@ -10,11 +10,17 @@ const tech = 'demo-tecnico';
 const now = Date.now();
 const iso = (offset: number) => new Date(now + offset * 60000).toISOString();
 
-export function createFixture(role: 'usuario' | 'tecnico', inbox = false) {
+type Row = Record<string, unknown>;
+type ReviewServices = AppServices & {
+  fixtureProfile?: Row;
+  profile: NonNullable<AppServices['profile']>;
+};
+
+export function createFixture(role: 'usuario' | 'tecnico', inbox = false): ReviewServices {
   const actor = role === 'usuario' ? requester : tech;
   const requested = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('estado');
   const state = requested && ['abierto', 'solucionado', 'cerrado'].includes(requested) ? requested : 'en_proceso';
-  const tables: Record<string, any[]> = {
+  const tables: Record<string, Row[]> = {
     tickets: [{ id, numero: 1042, usuario_id: requester, mesa_id: 1, categoria_id: 1,
       asunto: 'Intermitencia en el acceso a la red corporativa',
       descripcion: 'Desde esta mañana la conexión se interrumpe al acceder a los recursos compartidos. El problema afecta a varios equipos de la oficina.',
@@ -45,7 +51,7 @@ export function createFixture(role: 'usuario' | 'tecnico', inbox = false) {
   }
   class Query {
     filters: [string, unknown][] = [];
-    payload: any;
+    payload: Row = {};
     mode = 'read';
     constructor(public table: string) {}
     select() { return this; }
@@ -60,11 +66,11 @@ export function createFixture(role: 'usuario' | 'tecnico', inbox = false) {
     textSearch(_key: string, value: string) { this.filters.push(['search', value]); return this; }
     ilike(_key: string, value: string) { this.filters.push(['search', value.replace(/%/g, '')]); return this; }
     or() { return this; }
-    insert(value: any) { this.mode = 'insert'; this.payload = value; return this; }
-    update(value: any) { this.mode = 'update'; this.payload = value; return this; }
+    insert(value: Row) { this.mode = 'insert'; this.payload = value; return this; }
+    update(value: Row) { this.mode = 'update'; this.payload = value; return this; }
     single() { return this.run(true); }
     maybeSingle() { return this.run(true); }
-    then(resolve: (value: any) => void, reject: (error: unknown) => void) { return this.run(false).then(resolve, reject); }
+    then(resolve: (value: Awaited<ReturnType<Query['run']>>) => void, reject: (error: unknown) => void) { return this.run(false).then(resolve, reject); }
     async run(single: boolean) {
       const rows = tables[this.table] ?? [];
       if (this.mode === 'insert') {
@@ -93,7 +99,7 @@ export function createFixture(role: 'usuario' | 'tecnico', inbox = false) {
   const channel = { on() { return this; }, subscribe() { return this; } };
   const client = {
     from: (table: string) => new Query(table),
-    rpc: async (name: string, args: any) => {
+    rpc: async (name: string, args: Row) => {
       if (name === 'reassign_ticket') {
         Object.assign(tables.tickets[0], { mesa_id: args.p_mesa_id, tecnico_asignado_id: args.p_tecnico_id });
         return { data: tables.tickets[0], error: null };
@@ -109,12 +115,26 @@ export function createFixture(role: 'usuario' | 'tecnico', inbox = false) {
     }) },
   };
   return {
-    supabase: client, fixtureProfile: tables.profiles?.[0], profile: { id: actor, rol: role, full_name: role === 'usuario' ? 'María Torres' : 'Alex Rivera' },
+    // El cliente en memoria implementa solo las operaciones usadas por las pantallas de revisión.
+    supabase: client as unknown as AppServices['supabase'],
+    auth: {
+      loading: false, error: null, signIn: async () => {}, signOutGlobal: async () => {}, refreshProfile: async () => {},
+    },
+    pickImage: async () => null, pickDocuments: async () => [], recoveryRedirect: () => undefined,
+    supportsDocumentExports: false, saveCsv: async () => false,
+    withPerformanceSpan: (_name, _op, run) => run(),
+    fixtureProfile: tables.profiles?.[0], profile: {
+      id: actor, rol: role, nombre: null, email: null, cedula: null, telefono: null,
+      avatar_url: null, mesa_id: null, activo: true, creado_en: iso(-180),
+      full_name: role === 'usuario' ? 'María Torres' : 'Alex Rivera' },
     exports: {
-      csv: async () => ({ count: 0, ok: true }), png: async () => ({ count: 0 }), pdf: async () => ({ count: 0 }),
+      csv: async () => ({ count: 0, ok: true, filename: 'demo.csv' }),
+      png: async () => ({ count: 0, filename: 'demo.png' }),
+      pdf: async () => ({ count: 0, filename: 'demo.pdf' }),
+      captureDashboard: async () => false,
     },
     reportError: () => {}, createRequestId: () => 'demo',
-  } as any;
+  };
 }
 
 export default function TicketReview() {
