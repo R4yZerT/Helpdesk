@@ -57,9 +57,6 @@ export type UpdateUserErrors = Partial<Record<keyof UpdateUserInput, string>>;
 function isEmail(v: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 }
-function isCedula(v: string): boolean {
-  return /^[0-9]{5,15}$/.test(v);
-}
 
 // Mensajes de validación: siempre indican campo + causa (vacío, longitud, caracteres, formato)
 function errNombre(v: string): string | null {
@@ -324,8 +321,6 @@ export async function createUser(
     }
     if (error) {
       const raw = (error as unknown as { message?: string; context?: unknown }).message ?? String(error);
-      // Intentar extraer body del contexto (FunctionsHttpError)
-      const ctx = (error as unknown as { context?: { json?: () => Promise<unknown> } }).context;
       // Mensaje ya contiene posible detalle de red; solo propagar si es error de validación/duplicado
       if (/FunctionsHttpError/i.test(raw)) {
         // Edge devolvió 4xx: el body ya se intentó leer vía data; si llegamos aquí, falló parseo -> intentar lanzar raw
